@@ -50,7 +50,8 @@ final class ActualStateModels1122 {
      * state's variant name; its models do not look at the state they are asked with).
      */
     static void wrap(Map<ModelResourceLocation, BakedModel> models, Map<IBlockState, BakedModel> put) {
-        Map<IBlockState, ModelResourceLocation> own = Models1122.stateLocations();
+        Map<IBlockState, net.minecraft.resources.ResourceLocation> own = Models1122.stateLocations();
+        Map<net.minecraft.resources.ResourceLocation, BakedModel> raw = (Map) models;
         BakedModel missing = models.get(ModelBakery.MISSING_MODEL_LOCATION);
         Class<?> S = IBlockState.class, A = legacyconnector.v1_12_2.net.minecraft.world.IBlockAccess.class,
                 P = legacyconnector.v1_12_2.net.minecraft.util.math.BlockPos.class;
@@ -91,9 +92,9 @@ final class ActualStateModels1122 {
                 boolean differs = false;
                 for (IBlockState state : block.getBlockState().getValidStates()) {
                     BakedModel m = put.get(StatesBridge1122.canonical(state));
-                    ModelResourceLocation location = m != null ? null : own.get(state);
+                    net.minecraft.resources.ResourceLocation location = m != null ? null : own.get(state);
                     if (location != null) {
-                        m = models.get(location);
+                        m = raw.get(location);
                         if (m == missing) m = null;
                     }
                     if (m != null) differs = true;

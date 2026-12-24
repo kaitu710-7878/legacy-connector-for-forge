@@ -23,6 +23,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import org.apache.commons.lang3.tuple.Pair;
@@ -42,7 +43,7 @@ public final class Models1122 {
     private static final Map<BakedModel, IBakedModel> LEGACY = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<IBakedModel, BakedModel> MODERN = Collections.synchronizedMap(new WeakHashMap<>());
     private record LocationIndex(Map<String, List<net.minecraft.client.resources.model.ModelResourceLocation>> modern,
-            Map<IBlockState, net.minecraft.client.resources.model.ModelResourceLocation> states,
+            Map<IBlockState, ResourceLocation> states,
             Map<String, ModelResourceLocation> originals) {}
     private static volatile LocationIndex locations;
     private static long locationGeneration;
@@ -294,7 +295,7 @@ public final class Models1122 {
 
     private static LocationIndex buildLocations() {
         Map<String, List<net.minecraft.client.resources.model.ModelResourceLocation>> map = new HashMap<>();
-        Map<IBlockState, net.minecraft.client.resources.model.ModelResourceLocation> byState = new java.util.IdentityHashMap<>();
+        Map<IBlockState, ResourceLocation> byState = new java.util.IdentityHashMap<>();
         Map<String, ModelResourceLocation> originals = new HashMap<>();
         for (Block block : Registries1122.BLOCKS.getValues()) {
             if (!(block.mcc$modern instanceof Legacy1122Block modern)) continue;
@@ -306,10 +307,11 @@ public final class Models1122 {
                     originals.putIfAbsent(name, e.getValue());
                     var own = StatesBridge1122.metaHolds(e.getKey()) ? null : dev.modding.legacyconnector.v1_12_2.Assets1122.stateModel(name);
                     if (own != null) {
-                        // a state beyond the metadata with a model of its own (see Assets1122.stateModel)
-                        var target = own instanceof net.minecraft.client.resources.model.ModelResourceLocation mrl
-                                ? mrl : new net.minecraft.client.resources.model.ModelResourceLocation(own, "inventory");
-                        map.put(name, new ArrayList<>(List.of(target)));
+                        // a state beyond the metadata with a model of its own (see Assets1122.stateModel): RegisterAdditional bakes additional
+                        // models under the plain model id, not under a ModelResourceLocation
+                        ResourceLocation target = own instanceof net.minecraft.client.resources.model.ModelResourceLocation mrl
+                                ? new ResourceLocation(mrl.getNamespace(), mrl.getPath()) : own;
+                        map.put(name, new ArrayList<>(List.of(new net.minecraft.client.resources.model.ModelResourceLocation(target, "standalone"))));
                         byState.put(e.getKey(), target);
                         continue;
                     }
@@ -350,8 +352,8 @@ public final class Models1122 {
         return new LocationIndex(map, byState, originals);
     }
 
-    /** The standalone model location of each block state beyond its metadata that has a model of its own. */
-    static Map<IBlockState, net.minecraft.client.resources.model.ModelResourceLocation> stateLocations() {
+    /** The plain model id of each block state beyond its metadata that has a model of its own. */
+    static Map<IBlockState, ResourceLocation> stateLocations() {
         return locationIndex().states();
     }
 

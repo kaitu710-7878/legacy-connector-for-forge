@@ -470,9 +470,9 @@ public class ModelLoaderRegistry {
                 }
                 return game;
             }
-            var key = new net.minecraft.client.resources.model.ModelResourceLocation(location.mcc$modern(), "standalone");
-            var modern = dev.modding.legacyconnector.v1_12_2.client.CustomModels1122.bakingModel(key);
-            if (modern == null) modern = net.minecraft.client.Minecraft.getInstance().getModelManager().getModel(key);
+            var plain = location.mcc$modern();
+            var modern = dev.modding.legacyconnector.v1_12_2.client.CustomModels1122.bakingModel(plain);
+            if (modern == null) modern = net.minecraft.client.Minecraft.getInstance().getModelManager().getModel(plain);
             if (modern == null) modern = dev.modding.legacyconnector.v1_12_2.client.Models1122.missingModern();
             return dev.modding.legacyconnector.v1_12_2.client.Models1122.legacy(modern);
         }

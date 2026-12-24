@@ -126,6 +126,10 @@ public final class LegacyGuiIcons {
     private static void contribute(Map<String, Supplier<byte[]>> out) {
         // a mod or a pack of its own that ships the old sheet keeps it
         if (out.containsKey(PATH)) return;
+        // 1.20.1 still ships textures/gui/icons.png natively; the split sprites this sheet is composed from only exist from 1.20.2 on
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.getResourceManager() != null
+                && mc.getResourceManager().getResource(new ResourceLocation("minecraft", "textures/gui/icons.png")).isPresent()) return;
         out.put(PATH, () -> {
             try {
                 return compose(LegacyGuiIcons::sprite);

@@ -2,6 +2,7 @@ package dev.modding.legacyconnector.v1_12_2.adapter;
 
 import legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState;
 import legacyconnector.v1_12_2.net.minecraft.nbt.NBTTagCompound;
+import legacyconnector.v1_12_2.net.minecraft.nbt.NBTUtil;
 import legacyconnector.v1_12_2.net.minecraft.tileentity.TileEntity;
 import legacyconnector.v1_12_2.net.minecraft.util.ITickable;
 import net.minecraft.core.BlockPos;
@@ -48,6 +49,31 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
     public void mcc$adoptPlacing() {
         IBlockState s = PLACING.get();
         if (s != null && s.getBlock() == StatesBridge1122.legacyBlock(getBlockState())) placedState = s;
+    }
+
+    /** The full legacy state (including tile-held properties such as IC2's machine type) for the client and saves. */
+    private CompoundTag legacyStateTag() {
+        IBlockState state = placedState;
+        if (state == null && legacy != null) {
+            try {
+                var m = legacy.getClass().getMethod("getBlockState");
+                if (m.getParameterCount() == 0 && m.getReturnType() == IBlockState.class) state = (IBlockState) m.invoke(legacy);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // not a tile entity that carries its state
+            }
+        }
+        if (state == null || state.getBlock() == null) return null;
+        return NBTUtil.writeBlockState(new NBTTagCompound(), state).mcc$modern().copy();
+    }
+
+    private void readLegacyState(CompoundTag tag) {
+        if (tag == null || !tag.contains("legacyState")) return;
+        try {
+            IBlockState state = NBTUtil.readBlockState(new NBTTagCompound(tag.getCompound("legacyState")));
+            if (state != null && state.getBlock() == StatesBridge1122.legacyBlock(getBlockState())) placedState = state;
+        } catch (RuntimeException | LinkageError e) {
+            LOG.debug("Could not read the legacy state of the tile entity at {}: {}", getBlockPos(), e.toString());
+        }
     }
 
     private static final java.util.Set<String> MISSING_REPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -110,12 +136,11 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
                 var state = StatesBridge1122.toLegacy(getBlockState());
                 boolean fresh = pending == null;
                 if (pending != null) {
-                    legacy = TileEntityBridge1122.createAndLoad(block, world, state, new NBTTagCompound(pending));
+                    legacy = TileEntityBridge1122.createAndLoad(block, world, placedState != null ? placedState : state, new NBTTagCompound(pending));
                     pending = null;
                 } else if (block != null && block.hasTileEntity(placedState != null ? placedState : state)) {
                     legacy = block.createTileEntity(world, placedState != null ? placedState : state);
                 }
-                placedState = null;
                 if (legacy != null) {
                     bind(legacy, world);
                     // 1.12's Chunk.setBlockState told a newly placed tile entity about its block (RedstoneControl's gates take their
@@ -175,6 +200,34 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
         if (world != null) te.setWorld(world);
         te.setPos(new legacyconnector.v1_12_2.net.minecraft.util.math.BlockPos(worldPosition.getX(), worldPosition.getY(), worldPosition.getZ()));
         te.validate();
+    }
+
+    /** Modern machines (hoppers, pipes, energy cables) see a legacy tile's Forge capabilities. */
+    @Override
+    public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(net.minecraftforge.common.capabilities.Capability<T> cap, net.minecraft.core.Direction side) {
+        TileEntity te = legacy();
+        if (te != null) {
+            try {
+                if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER) {
+                    return optional(dev.modding.legacyconnector.api.internal.BuiltinAdapters.items1122(te, side, this));
+                }
+                if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER) {
+                    return optional(dev.modding.legacyconnector.api.internal.BuiltinAdapters.fluids1122(te, side, this));
+                }
+                if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.ENERGY) {
+                    return optional(dev.modding.legacyconnector.api.internal.BuiltinAdapters.energy1122(te, side, this));
+                }
+            } catch (RuntimeException | LinkageError e) {
+                LOG.debug("Legacy tile entity {} failed to answer a capability: {}", te.getClass().getName(), e.toString());
+            }
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> net.minecraftforge.common.util.LazyOptional<T> optional(Object handler) {
+        return handler == null ? net.minecraftforge.common.util.LazyOptional.empty()
+                : net.minecraftforge.common.util.LazyOptional.of(() -> (T) handler).cast();
     }
 
     @Override
@@ -294,12 +347,17 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
+        CompoundTag legacyState = legacyStateTag();
+        if (legacyState != null) tag.put("legacyState", legacyState);
         TileEntity te = legacy;
         if (te != null) {
             // a throwing writeNBT (or a tag the chunk writer rejects) must neither fail the chunk save nor wipe the tile's data: save the last good copy
             CompoundTag fresh = dev.modding.legacyconnector.core.NbtSaveGuard.attempt(() -> te.writeToNBT(new NBTTagCompound()).mcc$modern(),
                     te, net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(getType()), getBlockPos().toShortString());
-            if (fresh != null) lastGood = fresh;
+            if (fresh != null) {
+                fresh.putString("legacyClass", te.getClass().getName());
+                lastGood = fresh;
+            }
             if (lastGood != null) tag.put("legacy", lastGood);
         } else if (pending != null) {
             tag.put("legacy", pending);
@@ -310,10 +368,15 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
     @Override
     public CompoundTag getUpdateTag() {
         CompoundTag tag = new CompoundTag();
+        CompoundTag legacyState = legacyStateTag();
+        if (legacyState != null) tag.put("legacyState", legacyState);
         TileEntity te = legacy();
         if (te != null) {
             try {
-                tag.put("legacy", te.getUpdateTag().mcc$modern());
+                CompoundTag update = te.getUpdateTag().mcc$modern();
+                if (!update.contains("id")) update = te.writeToNBT(new NBTTagCompound()).mcc$modern();
+                update.putString("legacyClass", te.getClass().getName());
+                tag.put("legacy", update);
             } catch (RuntimeException | LinkageError e) {
                 LOG.warn("Legacy tile entity {} failed to build its update tag: {}", te.getClass().getName(), e.toString());
             }
@@ -333,8 +396,14 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
                 var packet = te.getUpdatePacket();
                 if (packet != null) {
                     CompoundTag tag = new CompoundTag();
+                    CompoundTag legacyState = legacyStateTag();
+                    if (legacyState != null) tag.put("legacyState", legacyState);
                     tag.putInt("mcc$type", packet.getTileEntityType());
-                    if (packet.getNbtCompound() != null) tag.put("mcc$packet", packet.getNbtCompound().mcc$modern().copy());
+                    if (packet.getNbtCompound() != null) {
+                        CompoundTag data = packet.getNbtCompound().mcc$modern().copy();
+                        data.putString("legacyClass", te.getClass().getName());
+                        tag.put("mcc$packet", data);
+                    }
                     return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this, be -> tag);
                 }
             } catch (RuntimeException | LinkageError e) {
@@ -352,6 +421,10 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
         if (tag == null || !tag.contains("mcc$type")) {
             super.onDataPacket(net, pkt);
             return;
+        }
+        readLegacyState(tag);
+        if (legacy == null && tag.contains("mcc$packet")) {
+            pending = tag.getCompound("mcc$packet").copy();
         }
         TileEntity te = legacy();
         if (te == null) return;
@@ -375,9 +448,19 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
      */
     @Override
     public void handleUpdateTag(CompoundTag tag) {
+        readLegacyState(tag);
         if (!tag.contains("legacy") || level == null) {
             super.handleUpdateTag(tag);
             return;
+        }
+        if (legacy == null && pending == null) {
+            pending = tag.getCompound("legacy").copy();
+            if (pending.contains("x") && (pending.getInt("x") != worldPosition.getX() || pending.getInt("y") != worldPosition.getY()
+                    || pending.getInt("z") != worldPosition.getZ())) {
+                pending.putInt("x", worldPosition.getX());
+                pending.putInt("y", worldPosition.getY());
+                pending.putInt("z", worldPosition.getZ());
+            }
         }
         if (legacy == null && pending == null) legacy();
         if (legacy == null) {
@@ -405,6 +488,7 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        readLegacyState(tag);
         CompoundTag flat = tag.contains("legacy") ? null : flatLegacyTag(tag);
         if (tag.contains("legacy") || flat != null) {
             // a tag in the 1.12 shape (fields of the tile entity at the top level: /setblock ...{color:5}, /data merge, a structure template, an item's

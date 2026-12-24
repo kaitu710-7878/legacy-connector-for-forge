@@ -22,6 +22,8 @@ public class OreDictionary {
     private static final Map<String, Integer> NAME_TO_ID = new HashMap<>();
     /** Index = ore id, like Forge's field of the same name (mods remove an ore by reflection: RebornCore's OreUtil.remove replaces the list at the id). */
     private static final List<NonNullList<ItemStack>> idToStack = new ArrayList<>();
+    /** Lists already handed out by getOres (mods cache them, IC2's RecipeInputOreDict does): late registrations reach them too. */
+    private static final Map<Integer, List<java.lang.ref.WeakReference<NonNullList<ItemStack>>>> ISSUED = new HashMap<>();
     /** Forge's read-only copies of the same lists, and its other names of the two maps (CraftTweaker reads them by reflection, #393). */
     @SuppressWarnings("unused")
     private static final List<NonNullList<ItemStack>> idToStackUn = idToStack;
@@ -150,7 +152,10 @@ public class OreDictionary {
         NonNullList<ItemStack> out = NonNullList.create();
         synchronized (OreDictionary.class) {
             Integer id = alwaysCreateEntry ? Integer.valueOf(getOreID(name)) : NAME_TO_ID.get(name);
-            if (id != null) for (ItemStack s : idToStack.get(id)) if (!s.isEmpty()) out.add(s);
+            if (id != null) {
+                for (ItemStack s : idToStack.get(id)) if (!s.isEmpty()) out.add(s);
+                ISSUED.computeIfAbsent(id, k -> new ArrayList<>()).add(new java.lang.ref.WeakReference<>(out));
+            }
         }
         // what other legacy versions registered under the name (CrossOreDict), as 1.12.2 stacks; outside the lock (the other versions lock theirs)
         dev.modding.legacyconnector.v1_12_2.bridge.CrossVersion1122.addForeignOres(name, out);
@@ -195,6 +200,17 @@ public class OreDictionary {
         synchronized (OreDictionary.class) {
             for (ItemStack have : idToStack.get(id)) if (ItemStack.areItemsEqual(have, ore)) return;
             idToStack.get(id).add(ore.copy());
+            var issued = ISSUED.get(id);
+            if (issued != null) {
+                issued.removeIf(ref -> ref.get() == null);
+                for (var ref : issued) {
+                    var list = ref.get();
+                    if (list == null) continue;
+                    boolean have = false;
+                    for (ItemStack s : list) if (!s.isEmpty() && ItemStack.areItemsEqual(s, ore)) { have = true; break; }
+                    if (!have) list.add(ore.copy());
+                }
+            }
         }
         dev.modding.legacyconnector.core.crossversion.CrossOreDict.changed("1.12.2");
         MinecraftForge.EVENT_BUS.post(new OreRegisterEvent(name, ore));

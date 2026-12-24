@@ -261,6 +261,18 @@ public final class Jei1122Bridge implements mezz.jei.api.IModPlugin {
         for (IModPlugin p : plugins) guard(p, "register", () -> p.register(registry));
         legacy.addAll(registry.extraCategories);
         registry.resolvePending();
+        // JEI 4 passed every registered IRecipe to the mod's handlers; the modern recipe manager only knows the converted ones, so hand the
+        // remaining custom recipes (IC2's AdvRecipe/AdvShapelessRecipe and other mods' own recipe classes) to the same handlers.
+        for (var recipe : dev.modding.legacyconnector.v1_12_2.bridge.Registries1122.RECIPES.getValues()) {
+            if (recipe == null || recipe instanceof legacyconnector.v1_12_2.net.minecraft.item.crafting.ShapedRecipes
+                    || recipe instanceof legacyconnector.v1_12_2.net.minecraft.item.crafting.ShapelessRecipes) continue;
+            try {
+                var handled = registry.handle(recipe);
+                if (handled != null) registry.recipes.computeIfAbsent(handled.getKey(), k -> new ArrayList<>()).add(handled.getValue());
+            } catch (RuntimeException | LinkageError e) {
+                if (FAILED.add(recipe.getClass())) LOG.warn("1.12.2 JEI recipe {} failed in its handler: {}", recipe.getClass().getName(), e.toString());
+            }
+        }
         java.util.Set<String> paths = new java.util.HashSet<>();
         for (IRecipeCategory<?> c : legacy) {
             try {

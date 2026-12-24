@@ -1797,6 +1797,9 @@ public final class Legacy1122BlockCore {
         World w = world(level);
         IBlockState legacyState = state(state);
         Entity breaker = params.getOptionalParameter(LootContextParams.THIS_ENTITY);
+        BlockEntity oldHost = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
+        legacyconnector.v1_12_2.net.minecraft.tileentity.TileEntity oldTile = oldHost instanceof Legacy1122BlockEntity host ? host.legacy() : null;
+        if (oldTile != null) w.mcc$useDropTile(pos(pos), oldTile);
         List<legacyconnector.v1_12_2.net.minecraft.item.ItemStack> drops;
         try {
             if (silk && legacy.canSilkHarvest(w, pos(pos), legacyState, breaker instanceof Player p ? player(p) : null)) {
@@ -1811,6 +1814,8 @@ public final class Legacy1122BlockCore {
             LegacyCall.failed("getDrops", legacy, e, null);
             failure("getDrops", e);
             return List.of();
+        } finally {
+            if (oldTile != null) w.mcc$clearDropTile();
         }
         List<net.minecraft.world.item.ItemStack> out = new ArrayList<>();
         for (var s : drops) if (s != null && !s.isEmpty()) out.add(Stacks1122.toModern(s));

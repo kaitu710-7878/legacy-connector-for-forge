@@ -70,14 +70,15 @@ public final class TileEntityBridge1122 {
         if (block != null && block.hasTileEntity(state)) te = block.createTileEntity(world, state);
         if (te == null && tag.hasKey("id")) {
             Class<? extends TileEntity> cls = BY_NAME.get(tag.getString("id"));
-            if (cls != null) {
-                try {
-                    var ctor = cls.getDeclaredConstructor();
-                    ctor.setAccessible(true);
-                    te = ctor.newInstance();
-                } catch (ReflectiveOperationException e) {
-                    LOG.error("Cannot create the legacy tile entity {}", cls.getName(), e);
-                }
+            if (cls != null) te = instantiate(cls);
+        }
+        if (te == null && tag.hasKey("legacyClass")) {
+            try {
+                Class<? extends TileEntity> cls = Class.forName(tag.getString("legacyClass"), true, Thread.currentThread().getContextClassLoader())
+                        .asSubclass(TileEntity.class);
+                te = instantiate(cls);
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+                LOG.debug("Cannot create the synced legacy tile entity {}: {}", tag.getString("legacyClass"), e.toString());
             }
         }
         if (te != null) {
@@ -86,6 +87,28 @@ public final class TileEntityBridge1122 {
             te.readFromNBT(tag);
         }
         return te;
+    }
+
+    /** A tile entity by class: IC2's TileEntityBlock.instantiate sets its block type from the class registry; otherwise the no-arg constructor. */
+    private static TileEntity instantiate(Class<? extends TileEntity> cls) {
+        try {
+            for (Class<?> c = cls; c != null && c != TileEntity.class; c = c.getSuperclass()) {
+                try {
+                    var m = c.getDeclaredMethod("instantiate", Class.class);
+                    if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && TileEntity.class.isAssignableFrom(m.getReturnType())) {
+                        m.setAccessible(true);
+                        return (TileEntity) m.invoke(null, cls);
+                    }
+                } catch (NoSuchMethodException ignored) {
+                }
+            }
+            var ctor = cls.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            return ctor.newInstance();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.error("Cannot create the legacy tile entity {}", cls.getName(), e);
+            return null;
+        }
     }
 
     /** The legacy tile entity at a position of a modern level, or null. */
