@@ -24,9 +24,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Places legacy mod biomes in the overworld by sharing the climate points of their vanilla analogs. TerraBlender is a required dependency
- * and the placement path: the biomes join its overworld layout as regions (the connector-owned multi-noise overlay below is only a
- * safety net for when the region registration itself fails).
+ * Places legacy mod biomes in the overworld by sharing the climate points of their vanilla analogs. TerraBlender is the optional
+ * preferred placement path when installed: the biomes join its overworld layout as regions; without TerraBlender (or when the
+ * region registration itself fails), the connector-owned multi-noise overlay below places them directly.
  * Each legacy biome is modelled on a vanilla land biome (its "analog", chosen by the legacy family from the
  * legacy climate and type tags) and takes a share of that biome's parameter points, split along the humidity axis in
  * proportion to its legacy weight.
@@ -36,8 +36,61 @@ import org.slf4j.LoggerFactory;
 public final class BiomePlacement {
     private static final Logger LOG = LoggerFactory.getLogger("LegacyConnector/Biomes");
 
-    /** A legacy biome, the vanilla biome whose climate points it shares, and its legacy generation weight (> 0). */
-    public record Entry(ResourceKey<Biome> biome, ResourceKey<Biome> analog, int weight) {}
+    /**
+     * A legacy biome, the vanilla biome whose climate points it shares, its legacy generation weight (> 0), and its hill variant or null (1.16's hills
+     * layer turned the inside of a biome's areas into its hill variant; here the variant takes the biome's points on hilly terrain, {@link #hillyTerrain}).
+     */
+    public record Entry(ResourceKey<Biome> biome, ResourceKey<Biome> analog, int weight, boolean flat, ResourceKey<Biome> hill) {
+        public Entry(ResourceKey<Biome> biome, ResourceKey<Biome> analog, int weight) {
+            this(biome, analog, weight, false);
+        }
+
+        public Entry(ResourceKey<Biome> biome, ResourceKey<Biome> analog, int weight, boolean flat) {
+            this(biome, analog, weight, flat, null);
+        }
+
+        /** This entry with a hill variant ({@code null}: none). */
+        public Entry withHill(ResourceKey<Biome> variant) {
+            return new Entry(biome, analog, weight, flat, variant);
+        }
+    }
+
+    /** Erosion of vanilla's hilly bands 1 and 2 (-0.78 to -0.2225, quantised): rolling hills to steep slopes, below the peaks of band 0. */
+    public static final long HILL_EROSION_MIN = -7800L;
+    public static final long HILL_EROSION_MAX = -2225L;
+
+    /**
+     * Whether a point lies on hilly terrain (its erosion inside vanilla's bands 1 and 2): there a legacy biome's hill variant takes the point. 1.21's
+     * terrain follows the climate point, so the variant gets the hills 1.16 gave it, as a flat biome gets flat ground ({@link #flatTerrain}).
+     */
+    static boolean hillyTerrain(Climate.ParameterPoint p) {
+        return p.erosion().min() >= HILL_EROSION_MIN && p.erosion().max() <= HILL_EROSION_MAX;
+    }
+
+    /** A placed entry's biome, or its hill variant where the point is hilly. */
+    private static ResourceKey<Biome> onTerrain(Entry e, Climate.ParameterPoint p) {
+        return e.hill() != null && hillyTerrain(p) ? e.hill() : e.biome();
+    }
+
+    /**
+     * A legacy biome with (almost) no relief (root height near sea level, height variation <= 0.1) only takes the analog's points where
+     * the modern terrain is flat as well: erosion from 0.05 up (vanilla's erosion bands 4-6, where the terrain spline gives rolling
+     * to flat ground). The terrain of 1.21 comes from the climate point, not from the biome, so this is how a legacy biome's own
+     * height is honoured; elsewhere the analog keeps the point. Without it a flat "city" biome sat on windswept analog hills and
+     * its generator's buildings sank into the mountains (#339).
+     */
+    public static final long FLAT_EROSION_MIN = 500L; // 0.05 * 10000 (Climate.Parameter quantisation)
+
+    /** Continentalness from 0.03 up (vanilla's mid-inland and far-inland bands): above the sea, not coast, near-inland or ocean floor (a flat city under water, #339). */
+    public static final long FLAT_CONTINENTALNESS_MIN = 300L;
+
+    private static boolean flatTerrain(Climate.ParameterPoint p) {
+        return p.erosion().min() >= FLAT_EROSION_MIN && p.continentalness().min() >= FLAT_CONTINENTALNESS_MIN;
+    }
+
+    private static boolean terrainAllows(Entry e, Climate.ParameterPoint p) {
+        return !e.flat() || flatTerrain(p);
+    }
 
     private static final java.util.List<Supplier<List<Entry>>> suppliers = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static boolean terraBlenderRegistered;
@@ -91,7 +144,7 @@ public final class BiomePlacement {
         });
     }
 
-    /** Registers the TerraBlender regions (a required dependency). */
+    /** Registers the TerraBlender regions when TerraBlender is installed. */
     public static synchronized void registerTerraBlender() {
         if (terraBlenderRegistered || !commonSetupDone || !dev.modding.legacyconnector.core.NativeMods.isLoaded("terrablender")) return;
         List<Entry> list = entries();
@@ -139,6 +192,7 @@ public final class BiomePlacement {
         Registry<Biome> registry = server.registryAccess().registryOrThrow(Registries.BIOME);
         List<Entry> valid = available.stream()
                 .filter(e -> registry.containsKey(e.biome()) && registry.containsKey(e.analog()))
+                .map(e -> e.hill() == null || registry.containsKey(e.hill()) ? e : e.withHill(null))
                 .toList();
         if (valid.isEmpty()) {
             LOG.info("Legacy biome placement: no registered biome/analog pairs are available for the native overworld source");
@@ -208,6 +262,11 @@ public final class BiomePlacement {
                 continue;
             }
             Climate.ParameterPoint p = pair.getFirst();
+            group = group.stream().filter(e -> terrainAllows(e, p)).toList();
+            if (group.isEmpty()) {
+                out.add(pair);
+                continue;
+            }
             long min = p.humidity().min();
             long max = p.humidity().max();
             int n = group.size();
@@ -233,7 +292,7 @@ public final class BiomePlacement {
                 cumulative += Math.max(1, e.weight()) * frequency;
                 hi = Math.max(lo + 1, min + (long) (span * cumulative / total));
                 if (hi > max) hi = max;
-                out.add(Pair.of(withHumidity(p, lo, hi), values.computeIfAbsent(e.biome(), valueOf)));
+                out.add(Pair.of(withHumidity(p, lo, hi), values.computeIfAbsent(onTerrain(e, p), valueOf)));
                 lo = hi;
             }
         }
@@ -265,6 +324,12 @@ public final class BiomePlacement {
         entries.stream().sorted(Comparator.comparing(e -> e.biome().location()))
                 .forEach(e -> byAnalog.computeIfAbsent(e.analog(), k -> new ArrayList<>()).add(e));
         Map<ResourceKey<Biome>, List<ResourceKey<Biome>>> chosen = new HashMap<>();
+        java.util.Set<ResourceKey<Biome>> flatBiomes = new java.util.HashSet<>();
+        Map<ResourceKey<Biome>, ResourceKey<Biome>> hills = new HashMap<>();
+        for (Entry e : entries) {
+            if (e.flat()) flatBiomes.add(e.biome());
+            if (e.hill() != null) hills.put(e.biome(), e.hill());
+        }
         int turn = 0; // analogs start at different regions, so one region is not "everyone's first biome"
         for (var group : byAnalog.entrySet()) {
             List<Entry> list = group.getValue();
@@ -289,7 +354,14 @@ public final class BiomePlacement {
             }
             Climate.Parameter erosion = pair.getFirst().erosion();
             int band = Math.floorMod(Long.hashCode(erosion.min() * 31 + erosion.max()), here.size());
-            out.add(Pair.of(pair.getFirst(), values.computeIfAbsent(here.get(band), valueOf)));
+            ResourceKey<Biome> pick = here.get(band);
+            if (flatBiomes.contains(pick) && !flatTerrain(pair.getFirst())) { // relief here: a flat legacy biome stays out
+                out.add(pair);
+                continue;
+            }
+            ResourceKey<Biome> hill = hills.get(pick);
+            if (hill != null && hillyTerrain(pair.getFirst())) pick = hill;
+            out.add(Pair.of(pair.getFirst(), values.computeIfAbsent(pick, valueOf)));
         }
         return out;
     }

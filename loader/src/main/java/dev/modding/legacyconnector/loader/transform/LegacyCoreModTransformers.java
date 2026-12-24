@@ -659,6 +659,10 @@ public final class LegacyCoreModTransformers {
             // (GTNH's): the downloader is turned off anyway (DependencyLoaderStubs), so nothing is lost
             LOG.debug("Legacy Connector: coremod plugin {} of {} is a dependency downloader that is not installed; skipped", plugin, jar.fileName());
         }
+        else if (error.get() != null && rootChain(error.get()).contains("Attempted to init the mixin environment in the wrong classloader")) {
+            // a mixin-only coremod (SRParasites): the connector already registers its translated mixin configurations
+            LOG.info("Legacy Connector: coremod plugin {} of {} only bootstraps Mixin; its mixin configurations are applied by the connector", plugin, jar.fileName());
+        }
         else if (error.get() != null) LOG.warn("Legacy Connector: coremod plugin {} of {} failed; its transformers are not applied: {}", plugin, jar.fileName(), rootChain(error.get()));
         return t.isAlive() ? null : result.get();
     }

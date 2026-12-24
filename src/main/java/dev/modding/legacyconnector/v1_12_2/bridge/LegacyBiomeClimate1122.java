@@ -75,7 +75,7 @@ public final class LegacyBiomeClimate1122 {
                     unplaced.add(String.valueOf(BiomeBridge1122.modernId(b)));
                     continue;
                 }
-                out.add(new BiomePlacement.Entry(ResourceKey.create(Registries.BIOME, BiomeBridge1122.modernId(b)), analog, weight));
+                out.add(new BiomePlacement.Entry(ResourceKey.create(Registries.BIOME, BiomeBridge1122.modernId(b)), analog, weight, isFlat(b)));
             } catch (RuntimeException | LinkageError e) {
                 unplaced.add(BiomeBridge1122.modernId(b) + " (" + e + ")");
             }
@@ -89,6 +89,15 @@ public final class LegacyBiomeClimate1122 {
             if (!unplaced.isEmpty()) LOG.info("1.12.2 biomes in no BiomeManager list (left to their dimension or world type): {}", unplaced);
         }
         return out;
+    }
+
+    /** No relief of its own: root height near sea level and a height variation of 0.1 at most (legacy {@code Biome.getBaseHeight/getHeightVariation}). */
+    static boolean isFlat(Biome b) {
+        try {
+            return b.getHeightVariation() <= 0.1F && b.getBaseHeight() >= -0.3F && b.getBaseHeight() <= 0.35F;
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
     }
 
     static ResourceKey<net.minecraft.world.level.biome.Biome> analogFor(Biome b, Set<BiomeManager.BiomeType> lists) {
@@ -120,7 +129,9 @@ public final class LegacyBiomeClimate1122 {
         if (t.contains(Type.CONIFEROUS) || (wooded && (t.contains(Type.COLD) || temp <= 0.3F))) {
             return t.contains(Type.DENSE) ? Biomes.OLD_GROWTH_SPRUCE_TAIGA : Biomes.TAIGA;
         }
-        if (t.contains(Type.SPOOKY) || (t.contains(Type.DENSE) && wooded)) return Biomes.DARK_FOREST;
+        // a flat PLAINS biome without trees (a mod's "spooky wasteland") is plains: dark forest points are hilly, and a flat biome there is cut into the terrain
+        boolean treelessPlain = t.contains(Type.PLAINS) && trees == 0 && !wooded && isFlat(b);
+        if (!treelessPlain && (t.contains(Type.SPOOKY) || (t.contains(Type.DENSE) && wooded))) return Biomes.DARK_FOREST;
         if (wooded) return Biomes.FOREST;
         if (lists.contains(BiomeManager.BiomeType.DESERT) && lists.size() == 1) return temp >= 1.0F ? Biomes.SAVANNA : Biomes.PLAINS;
         if (temp <= 0.3F || (lists.contains(BiomeManager.BiomeType.COOL) && lists.size() == 1)) return trees > 0 ? Biomes.TAIGA : Biomes.PLAINS;

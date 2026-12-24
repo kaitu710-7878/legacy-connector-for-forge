@@ -444,12 +444,57 @@ public final class BlockSelfTest {
         t.start();
     }
 
+    /** VisibleRayGenerator is a 1.7.10 IC2 source: its tile must load into IC2's EnergyNet and offer energy in daylight. */
+    private static void visibleRayEnergyCheck(ServerLevel level) {
+        for (int i = 0; i < PLACED.size(); i++) {
+            if (!NAMES.get(i).startsWith("visibleraygenerator:")) continue;
+            if (!(level.getBlockEntity(PLACED.get(i)) instanceof LegacyBlockEntity host) || host.legacy() == null) continue;
+            Object tile = host.legacy();
+            long oldTime = level.getDayTime();
+            try {
+                level.setDayTime(6000);
+                tile.getClass().getMethod("updateSunVisibility").invoke(tile);
+                Class<?> energyNet = loadEnergyNet(tile.getClass().getClassLoader());
+                if (energyNet == null) {
+                    LOG.warn("VISIBLE RAY ENERGY CHECK: IC2 EnergyNet API is not loadable");
+                    continue;
+                }
+                Object instance = energyNet.getField("instance").get(null);
+                Object offered = tile.getClass().getMethod("getOfferedEnergy").invoke(tile);
+                Object stats = instance == null ? null : instance.getClass()
+                        .getMethod("getNodeStats", tile.getClass().getSuperclass().getSuperclass()).invoke(instance, tile);
+                LOG.info("VISIBLE RAY ENERGY CHECK: {} offeredEnergy={} nodeStats={}", NAMES.get(i), offered, stats);
+                // addedToEnergyNet is a translated virtual field (the raw field stays false); the EnergyNet node and offered EU are the proof
+                if (instance == null || stats == null || ((Number) offered).doubleValue() <= 0.0D) {
+                    PROBLEMS.putIfAbsent("visibleraygenerator:energy", "EnergyNet integration not active");
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                PROBLEMS.putIfAbsent("visibleraygenerator:energy", "energy check threw " + describe(e));
+                LOG.warn("VISIBLE RAY ENERGY CHECK FAILED for {}: {}", NAMES.get(i), describe(e));
+            } finally {
+                level.setDayTime(oldTime);
+            }
+        }
+    }
+
+    private static Class<?> loadEnergyNet(ClassLoader preferred) {
+        for (ClassLoader loader : new ClassLoader[] {preferred, BlockSelfTest.class.getClassLoader(), Thread.currentThread().getContextClassLoader()}) {
+            try {
+                return Class.forName("ic2.api.energy.EnergyNet", true, loader);
+            } catch (ClassNotFoundException | LinkageError ignored) {
+                // try the next loader
+            }
+        }
+        return null;
+    }
+
     private static void tick(MinecraftServer server) {
         if (ticks < 0 || ++ticks != 60) return;
         ServerLevel level = server.overworld();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.nameUUIDFromBytes("legacyconnector-block-test".getBytes()), "[LegacyConnectorTest]"));
         legacyconnector.v1_7_10.net.minecraft.world.World.MCC_TEST_PLAYERS.add(player);
         checkFluids(level);
+        visibleRayEnergyCheck(level);
         int survived = 0, activated = 0;
         Map<String, Integer> vanished = new java.util.TreeMap<>();
         java.util.List<String> goneNames = new java.util.ArrayList<>();

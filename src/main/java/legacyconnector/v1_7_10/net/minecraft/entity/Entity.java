@@ -1883,12 +1883,13 @@ public abstract class Entity implements ICommandSender {
     /** Forge persistent data compound (stored in the modern entity's persistent data). */
     public NBTTagCompound getEntityData() {
         if (mcc$entity != null) {
-            NBTTagCompound view = new NBTTagCompound(mcc$entity.getPersistentData());
-            return view;
+            return mcc$entityData = NBTTagCompound.mcc$wrapPersistentData(mcc$entity.getPersistentData(), mcc$entityData);
         }
         if (mcc$customData == null) mcc$customData = new NBTTagCompound();
         return mcc$customData;
     }
+
+    private NBTTagCompound mcc$entityData;
 
     public void writeToNBT(NBTTagCompound tag) {
         if (mcc$entity != null) mcc$entity.saveWithoutId(tag.mcc$modern());

@@ -66,7 +66,7 @@ public final class PlayerGuis1122 {
         sp.openMenu(new SimpleMenuProvider((id, inv, p) -> {
             if (size == 5) return new net.minecraft.world.inventory.HopperMenu(id, inv, modern);
             if (size == 9 && "container.dispenser".equals(inventory.getName())) return new net.minecraft.world.inventory.DispenserMenu(id, inv, modern);
-            int rows = Math.max(1, Math.min(6, size / 9));
+            int rows = Math.max(1, Math.min(6, (size + 8) / 9));
             MenuType<?> type = switch (rows) {
                 case 1 -> MenuType.GENERIC_9x1;
                 case 2 -> MenuType.GENERIC_9x2;
@@ -149,6 +149,35 @@ public final class PlayerGuis1122 {
         var at = interactionPos(object, sp);
         legacyconnector.v1_12_2.net.minecraft.inventory.Container[] own = {null};
         net.minecraft.world.inventory.MenuConstructor menu = switch (id) {
+            case "minecraft:furnace" -> {
+                IInventory inventory = object instanceof IInventory inv ? inv : null;
+                net.minecraft.world.Container modern = inventory == null ? null : modernContainer(inventory);
+                net.minecraft.world.inventory.ContainerData data = inventory == null ? null : new net.minecraft.world.inventory.ContainerData() {
+                    @Override
+                    public int get(int index) {
+                        try {
+                            return inventory.getField(index);
+                        } catch (RuntimeException | LinkageError e) {
+                            return 0;
+                        }
+                    }
+
+                    @Override
+                    public void set(int index, int value) {
+                        try {
+                            inventory.setField(index, value);
+                        } catch (RuntimeException | LinkageError e) {
+                            // a mod's furnace that cannot sync its fields
+                        }
+                    }
+
+                    @Override
+                    public int getCount() {
+                        return 4;
+                    }
+                };
+                yield modern == null || data == null ? null : (w, inv, p) -> new net.minecraft.world.inventory.FurnaceMenu(w, inv, modern, data);
+            }
             case "minecraft:crafting_table", "minecraft:anvil", "minecraft:enchanting_table" -> {
                 var access = ContainerLevelAccess.create(sp.level(), at);
                 var validity = own[0] = legacyContainer(object, player);
@@ -186,11 +215,8 @@ public final class PlayerGuis1122 {
             return;
         }
         if (object instanceof IInventory inventory) {
-            var modern = modernContainer(inventory);
-            if (modern.getContainerSize() % 9 == 0 || modern.getContainerSize() == 5) {
-                displayGUIChestPlain(sp, inventory, modern, title);
-                return;
-            }
+            displayGUIChestPlain(sp, inventory, modernContainer(inventory), title);
+            return;
         }
         if (WARNED.add(id)) LOG.warn("displayGui with the GUI id {} ({}) has no modern counterpart; mods open their own GUIs with openGui", id,
                 object.getClass().getName());
@@ -223,15 +249,17 @@ public final class PlayerGuis1122 {
 
     private static void displayGUIChestPlain(ServerPlayer sp, IInventory inventory, net.minecraft.world.Container modern, Component title) {
         int size = modern.getContainerSize();
+        int rows = Math.max(1, Math.min(6, (size + 8) / 9));
+        net.minecraft.world.Container shown = size == 5 ? modern : (size < rows * 9 ? padded(modern, rows * 9) : modern);
         sp.openMenu(new SimpleMenuProvider((w, inv, p) -> size == 5 ? new net.minecraft.world.inventory.HopperMenu(w, inv, modern)
-                : new net.minecraft.world.inventory.ChestMenu(switch (Math.max(1, Math.min(6, size / 9))) {
+                : new net.minecraft.world.inventory.ChestMenu(switch (rows) {
                     case 1 -> MenuType.GENERIC_9x1;
                     case 2 -> MenuType.GENERIC_9x2;
                     case 3 -> MenuType.GENERIC_9x3;
                     case 4 -> MenuType.GENERIC_9x4;
                     case 5 -> MenuType.GENERIC_9x5;
                     default -> MenuType.GENERIC_9x6;
-                }, w, inv, modern, Math.max(1, Math.min(6, size / 9))), title));
+                }, w, inv, shown, rows), title));
     }
 
     /**

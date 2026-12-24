@@ -156,6 +156,13 @@ public class ItemBlock extends Item {
         return blockInstance == null ? super.getUnlocalizedName() : blockInstance.getUnlocalizedName();
     }
 
+    /** Forge 1.7.10: an item block's tooltip is its block's (HBM and most mods put block tooltips here). */
+    @Override
+    public void addInformation(ItemStack stack, EntityPlayer player, List tooltip, boolean advanced) {
+        if (blockInstance != null) blockInstance.addInformation(stack, player, tooltip, advanced);
+        else super.addInformation(stack, player, tooltip, advanced);
+    }
+
     @Override
     public CreativeTabs getCreativeTab() {
         return blockInstance == null ? super.getCreativeTab() : blockInstance.getCreativeTabToDisplayOn();

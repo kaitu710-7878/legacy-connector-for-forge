@@ -1,5 +1,6 @@
 package dev.modding.legacyconnector.v1_12_2.entity;
 
+import java.util.UUID;
 import legacyconnector.v1_12_2.net.minecraft.entity.Entity;
 import legacyconnector.v1_12_2.net.minecraft.entity.EntityLiving;
 import legacyconnector.v1_12_2.net.minecraft.entity.EntityLivingBase;
@@ -32,7 +33,7 @@ import dev.modding.legacyconnector.v1_12_2.compat.srparasites.SrpStationary1122;
  * aiStep -> onLivingUpdate, the server AI step -> the legacy task lists and updateAITasks, ...).
  */
 public class MobHost1122 extends PathfinderMob implements dev.modding.legacyconnector.util.TravelSide.Hosted, LivingHost1122, dev.modding.legacyconnector.core.LimbSwing.Touch, IEntityAdditionalSpawnData, net.minecraft.world.entity.monster.RangedAttackMob,
-        net.minecraft.world.entity.PlayerRideableJumping {
+        net.minecraft.world.entity.PlayerRideableJumping, net.minecraft.world.entity.OwnableEntity {
     static final EntityDataAccessor<CompoundTag> DATA = SynchedEntityData.defineId(MobHost1122.class, EntityDataSerializers.COMPOUND_TAG);
 
     private Entity legacy;
@@ -1148,6 +1149,22 @@ public class MobHost1122 extends PathfinderMob implements dev.modding.legacyconn
             legacy.mcc$writeEntityToNBT(new NBTTagCompound(tag));
             legacy.mcc$writeCaps(new NBTTagCompound(tag));
         }, legacy, net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(getType()), blockPosition().toShortString());
+        // a legacy owned entity (tameable) also exposes its owner the modern way: "Owner" as a UUID int array, as vanilla tameables save it
+        UUID owner = getOwnerUUID();
+        if (owner != null && !tag.contains("Owner")) tag.putUUID("Owner", owner);
+    }
+
+    /** {@code /execute on owner}, owner checks of vanilla code: the owner of a legacy {@code IEntityOwnable} (tamed animals). */
+    @Override
+    public UUID getOwnerUUID() {
+        if (legacy instanceof legacyconnector.v1_12_2.net.minecraft.entity.IEntityOwnable owned) {
+            try {
+                return owned.getOwnerId();
+            } catch (RuntimeException | LinkageError e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     @Override

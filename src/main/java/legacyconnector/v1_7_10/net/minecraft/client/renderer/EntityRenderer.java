@@ -141,9 +141,11 @@ public class EntityRenderer implements legacyconnector.v1_7_10.net.minecraft.cli
     }
 
     public void disableLightmap(double partialTicks) {
+        dev.modding.legacyconnector.v1_7_10.client.RenderContext.disableLightmap();
     }
 
     public void enableLightmap(double partialTicks) {
+        dev.modding.legacyconnector.v1_7_10.client.RenderContext.enableLightmap();
     }
 
     public void func_78483_a(double partialTicks) {

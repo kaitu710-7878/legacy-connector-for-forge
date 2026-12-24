@@ -92,6 +92,33 @@ public class PotionType extends IForgeRegistryEntry.Impl<PotionType> {
         // the vanilla types are entries of the registry already
     }
 
+    /**
+     * Gives a mod potion type its modern {@code Potion} entry (the advancement trigger and item NBT name potions by registry key).
+     * Vanilla types already have theirs; the modern potion's effects are the type's effects.
+     */
+    public static void registerModern(PotionType type) {
+        if (type == null) return;
+        ResourceLocation name = type.getRegistryName();
+        if (name == null || "minecraft".equals(name.getResourceDomain())) return;
+        var id = name.mcc$modern();
+        var registry = net.minecraft.core.registries.BuiltInRegistries.POTION;
+        if (registry.containsKey(id)) return;
+        try {
+            java.util.List<net.minecraft.world.effect.MobEffectInstance> effects = new java.util.ArrayList<>();
+            for (PotionEffect effect : type.getEffects()) {
+                if (effect == null || effect.getPotion() == null) continue;
+                var holder = dev.modding.legacyconnector.v1_12_2.entity.Effects1122.holder(effect.getPotion());
+                if (holder == null) continue;
+                effects.add(new net.minecraft.world.effect.MobEffectInstance(holder.value(), effect.getDuration(), effect.getAmplifier(),
+                        effect.getIsAmbient(), effect.doesShowParticles()));
+            }
+            var modern = new net.minecraft.world.item.alchemy.Potion(effects.toArray(new net.minecraft.world.effect.MobEffectInstance[0]));
+            dev.modding.legacyconnector.core.registry.LegacyRegistrar.register(registry, id, modern);
+        } catch (RuntimeException | LinkageError e) {
+            org.slf4j.LoggerFactory.getLogger("LegacyConnector/Potions").warn("Potion type {} could not become a modern potion: {}", name, e.toString());
+        }
+    }
+
     protected static void registerPotionType(String name, PotionType type) {
         if (type.getRegistryName() == null) type.setRegistryName(new ResourceLocation(name));
         Registries1122.POTION_TYPES.register(type);

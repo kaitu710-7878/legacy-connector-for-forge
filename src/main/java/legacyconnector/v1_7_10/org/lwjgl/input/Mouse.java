@@ -148,9 +148,19 @@ public class Mouse {
         return true;
     }
 
+    /** LWJGL 2's event loop: takes the held event of this frame once (mods that poll the queue, e.g. HBM's GUIs). */
     public static boolean next() {
-        return false;
+        if (nextActive || !readBuffer.hasRemaining()) return false;
+        readBuffer.limit(0);
+        eventButton = heldButton;
+        eventButtonState = heldState;
+        nextWheel = heldWheel;
+        nextActive = true;
+        return true;
     }
+
+    private static volatile boolean nextActive;
+    private static volatile int nextWheel;
 
     /** The button event being handled (FML's MouseInputEvent and Forge's MouseEvent handlers read it); -1 for none. */
     private static volatile int eventButton = -1;
@@ -187,16 +197,21 @@ public class Mouse {
         heldButton = button;
         heldState = state;
         heldWheel = dwheel;
+        nextActive = false;
+        nextWheel = 0;
         readBuffer.clear();
     }
 
     /** The end of a screen draw: the held event is consumed. */
     public static void mcc$frameDrawn() {
-        if (!readBuffer.hasRemaining()) return;
         readBuffer.limit(0);
+        nextActive = false;
+        nextWheel = 0;
         heldButton = -1;
         heldState = false;
         heldWheel = 0;
+        eventButton = -1;
+        eventButtonState = false;
     }
 
     /** While a legacy screen handles one mouse event ({@code GuiScreen.handleMouseInput}), its own wheel movement (0 for clicks). */
@@ -210,6 +225,7 @@ public class Mouse {
 
     public static int getEventDWheel() {
         if (inScreenEvent) return eventWheel;
+        if (nextActive) return nextWheel;
         return heldWheel != 0 && readBuffer.hasRemaining() ? heldWheel : wheel;
     }
 

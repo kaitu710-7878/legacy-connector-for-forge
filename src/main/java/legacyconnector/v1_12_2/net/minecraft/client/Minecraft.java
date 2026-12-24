@@ -227,11 +227,13 @@ public class Minecraft implements legacyconnector.v1_12_2.net.minecraft.util.ITh
 
     /** The entity the camera follows (the local player unless spectating or a mod changed it). */
     public legacyconnector.v1_12_2.net.minecraft.entity.Entity getRenderViewEntity() {
+        if (!CLIENT) return null;
         var camera = mc().getCameraEntity();
         return camera == null ? null : EntityBridge1122.wrap(camera);
     }
 
     public void setRenderViewEntity(legacyconnector.v1_12_2.net.minecraft.entity.Entity entity) {
+        if (!CLIENT) return;
         var modern = entity == null ? null : entity.mcc$entity;
         mc().setCameraEntity(modern != null ? modern : ClientAccess.player());
     }

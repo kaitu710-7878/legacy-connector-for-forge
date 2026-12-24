@@ -941,7 +941,8 @@ public final class BlockBridge {
     }
 
     public static int idOf(Block block) {
-        if (block == null) return -1;
+        // 1.7.10's block registry numbered null (no block) as 0, the air block
+        if (block == null) return 0;
         // registered ids live on the block too (written with IDS, never removed): no lock for the common case
         int registered = block.mcc$registeredIdPlusOne;
         if (registered != 0) return registered - 1;

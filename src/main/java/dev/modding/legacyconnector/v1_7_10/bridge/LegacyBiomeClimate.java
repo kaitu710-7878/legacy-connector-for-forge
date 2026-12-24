@@ -56,7 +56,7 @@ public final class LegacyBiomeClimate {
                     unplaced.add(b.mcc$modernId().toString());
                     continue;
                 }
-                out.add(new BiomePlacement.Entry(ResourceKey.create(Registries.BIOME, b.mcc$modernId()), analog, weight));
+                out.add(new BiomePlacement.Entry(ResourceKey.create(Registries.BIOME, b.mcc$modernId()), analog, weight, b.heightVariation <= 0.1F && b.rootHeight >= -0.3F && b.rootHeight <= 0.35F));
             } catch (RuntimeException | LinkageError e) {
                 unplaced.add(b.mcc$modernId() + " (" + e + ")");
             }
@@ -113,7 +113,8 @@ public final class LegacyBiomeClimate {
         if (t.contains(Type.CONIFEROUS) || (wooded && (t.contains(Type.COLD) || temp <= 0.3F))) {
             return t.contains(Type.DENSE) ? Biomes.OLD_GROWTH_SPRUCE_TAIGA : Biomes.TAIGA;
         }
-        if (t.contains(Type.SPOOKY) || (t.contains(Type.DENSE) && wooded)) return Biomes.DARK_FOREST;
+        boolean treelessPlain = t.contains(Type.PLAINS) && trees == 0 && !wooded && b.heightVariation <= 0.1F && b.rootHeight >= -0.3F && b.rootHeight <= 0.35F;
+        if (!treelessPlain && (t.contains(Type.SPOOKY) || (t.contains(Type.DENSE) && wooded))) return Biomes.DARK_FOREST;
         if (wooded) return Biomes.FOREST;
         if (lists.contains(BiomeManager.BiomeType.DESERT) && lists.size() == 1) return temp >= 1.0F ? Biomes.SAVANNA : Biomes.PLAINS;
         if (temp <= 0.3F || (lists.contains(BiomeManager.BiomeType.COOL) && lists.size() == 1)) return trees > 0 ? Biomes.TAIGA : Biomes.PLAINS;

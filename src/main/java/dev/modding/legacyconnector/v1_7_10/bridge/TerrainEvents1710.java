@@ -189,8 +189,26 @@ public final class TerrainEvents1710 {
     }
 
     static boolean postSurface(World world, net.minecraft.world.level.chunk.ChunkAccess chunk, int cx, int cz, int height) {
-        Block[] blocks = new Block[256 * height];
-        byte[] meta = new byte[256 * height];
+        int length = 256 * height;
+        SurfaceBuffers buffers = SURFACE_BUFFERS.get();
+        if (buffers.inUse) buffers = new SurfaceBuffers(); // re-entrant event callback: keep its arrays isolated
+        buffers.inUse = true;
+        try {
+            Block[] blocks = buffers.blocks;
+            byte[] meta = buffers.meta;
+            Block[] oldBlocks = buffers.oldBlocks;
+            byte[] oldMeta = buffers.oldMeta;
+            BiomeGenBase[] biomes = buffers.biomes;
+            java.util.Arrays.fill(blocks, 0, length, null);
+            java.util.Arrays.fill(meta, 0, length, (byte) 0);
+            return postSurface(world, chunk, cx, cz, height, blocks, meta, oldBlocks, oldMeta, biomes, length);
+        } finally {
+            buffers.inUse = false;
+        }
+    }
+
+    private static boolean postSurface(World world, net.minecraft.world.level.chunk.ChunkAccess chunk, int cx, int cz, int height,
+            Block[] blocks, byte[] meta, Block[] oldBlocks, byte[] oldMeta, BiomeGenBase[] biomes, int length) {
         int from = Math.max(0, chunk.getMinBuildHeight()), to = Math.min(height, chunk.getMaxBuildHeight());
         for (int y0 = from; y0 < to; y0 += 16) {
             var section = chunk.getSection(chunk.getSectionIndex(y0));
@@ -209,15 +227,14 @@ public final class TerrainEvents1710 {
                 }
             }
         }
-        BiomeGenBase[] biomes = new BiomeGenBase[256];
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) biomes[x + z * 16] = world.getBiomeGenForCoords((cx << 4) + x, (cz << 4) + z);
-        Block[] oldBlocks = blocks.clone();
-        byte[] oldMeta = meta.clone();
+        System.arraycopy(blocks, 0, oldBlocks, 0, length);
+        System.arraycopy(meta, 0, oldMeta, 0, length);
         var event = new ReplaceBiomeBlocks(world.getChunkProvider(), cx, cz, blocks, meta, biomes, world);
         MinecraftForge.EVENT_BUS.post(event);
         event.mcc$syncIds();
         var pos = new net.minecraft.core.BlockPos.MutableBlockPos();
-        for (int i = 0; i < blocks.length; i++) {
+        for (int i = 0; i < length; i++) {
             if (blocks[i] == oldBlocks[i] && meta[i] == oldMeta[i]) continue;
             int y = i % height, column = i / height;
             if (y < from || y >= to) continue;
@@ -226,6 +243,18 @@ public final class TerrainEvents1710 {
             chunk.setBlockState(pos.set((cx << 4) + (column >> 4), y, (cz << 4) + (column & 15)), state, false);
         }
         return event.getResult() == legacyconnector.v1_7_10.cpw.mods.fml.common.eventhandler.Event.Result.DENY;
+    }
+
+    /** Per-generation-thread scratch arrays for {@link #postSurface}; handlers mutate the event arrays in place and do not keep them. */
+    private static final ThreadLocal<SurfaceBuffers> SURFACE_BUFFERS = ThreadLocal.withInitial(SurfaceBuffers::new);
+
+    private static final class SurfaceBuffers {
+        final Block[] blocks = new Block[256 * 256];
+        final byte[] meta = new byte[256 * 256];
+        final Block[] oldBlocks = new Block[256 * 256];
+        final byte[] oldMeta = new byte[256 * 256];
+        final BiomeGenBase[] biomes = new BiomeGenBase[256];
+        boolean inUse;
     }
 
     private static boolean wanted() {

@@ -59,32 +59,98 @@ public class EntityAITasks {
     }
 
     public void onUpdateTasks() {
-        List<EntityAITaskEntry> starting = new ArrayList<>();
-        if (tickCount++ % tickRate == 0) {
-            for (EntityAITaskEntry e : new ArrayList<>(taskEntries)) {
-                boolean running = executingTaskEntries.contains(e);
-                if (running) {
-                    if (canUse(e) && canContinue(e)) continue;
-                    e.action.resetTask();
-                    executingTaskEntries.remove(e);
+        TaskSnapshot snapshot = takeSnapshotBuffer();
+        try {
+            if (tickCount++ % tickRate == 0) {
+                snapshot.captureTasks(taskEntries);
+                for (int i = 0; i < snapshot.taskCount; i++) {
+                    EntityAITaskEntry e = snapshot.taskEntries[i];
+                    boolean running = executingTaskEntries.contains(e);
+                    if (running) {
+                        if (canUse(e) && canContinue(e)) continue;
+                        e.action.resetTask();
+                        executingTaskEntries.remove(e);
+                    }
+                    if (canUse(e) && e.action.shouldExecute()) {
+                        snapshot.addStarting(e);
+                        executingTaskEntries.add(e);
+                    }
                 }
-                if (canUse(e) && e.action.shouldExecute()) {
-                    starting.add(e);
-                    executingTaskEntries.add(e);
+            } else {
+                Iterator<EntityAITaskEntry> it = executingTaskEntries.iterator();
+                while (it.hasNext()) {
+                    EntityAITaskEntry e = it.next();
+                    if (!e.action.continueExecuting()) {
+                        e.action.resetTask();
+                        it.remove();
+                    }
                 }
             }
-        } else {
-            Iterator<EntityAITaskEntry> it = executingTaskEntries.iterator();
-            while (it.hasNext()) {
-                EntityAITaskEntry e = it.next();
-                if (!e.action.continueExecuting()) {
-                    e.action.resetTask();
-                    it.remove();
-                }
+            for (int i = 0; i < snapshot.startingCount; i++) snapshot.starting[i].action.startExecuting();
+            snapshot.captureExecuting(executingTaskEntries);
+            for (int i = 0; i < snapshot.executingCount; i++) snapshot.executingEntries[i].action.updateTask();
+        } finally {
+            releaseSnapshotBuffer(snapshot);
+        }
+    }
+
+    /** Reused on each game thread instead of allocating collection snapshots for every hosted mob tick. */
+    private static final ThreadLocal<TaskSnapshot> SNAPSHOTS = ThreadLocal.withInitial(TaskSnapshot::new);
+
+    private static TaskSnapshot takeSnapshotBuffer() {
+        TaskSnapshot snapshot = SNAPSHOTS.get();
+        if (snapshot.inUse) return new TaskSnapshot(); // keep re-entrant callbacks isolated
+        snapshot.inUse = true;
+        return snapshot;
+    }
+
+    private static void releaseSnapshotBuffer(TaskSnapshot snapshot) {
+        snapshot.clear();
+        if (snapshot == SNAPSHOTS.get()) snapshot.inUse = false;
+    }
+
+    private static final class TaskSnapshot {
+        private static final int MAX_RETAINED_CAPACITY = 1024;
+        private EntityAITaskEntry[] taskEntries = new EntityAITaskEntry[8];
+        private EntityAITaskEntry[] executingEntries = new EntityAITaskEntry[8];
+        private EntityAITaskEntry[] starting = new EntityAITaskEntry[8];
+        private int taskCount;
+        private int executingCount;
+        private int startingCount;
+        private boolean inUse;
+
+        private void captureTasks(List<EntityAITaskEntry> source) {
+            taskCount = 0;
+            for (EntityAITaskEntry e : source) {
+                if (taskCount == taskEntries.length) taskEntries = java.util.Arrays.copyOf(taskEntries, taskEntries.length * 2);
+                taskEntries[taskCount++] = e;
             }
         }
-        for (EntityAITaskEntry e : starting) e.action.startExecuting();
-        for (EntityAITaskEntry e : new ArrayList<>(executingTaskEntries)) e.action.updateTask();
+
+        private void captureExecuting(List<EntityAITaskEntry> source) {
+            executingCount = 0;
+            for (EntityAITaskEntry e : source) {
+                if (executingCount == executingEntries.length) executingEntries = java.util.Arrays.copyOf(executingEntries, executingEntries.length * 2);
+                executingEntries[executingCount++] = e;
+            }
+        }
+
+        private void addStarting(EntityAITaskEntry entry) {
+            if (startingCount == starting.length) starting = java.util.Arrays.copyOf(starting, starting.length * 2);
+            starting[startingCount++] = entry;
+        }
+
+        private void clear() {
+            java.util.Arrays.fill(taskEntries, 0, taskCount, null);
+            java.util.Arrays.fill(executingEntries, 0, executingCount, null);
+            java.util.Arrays.fill(starting, 0, startingCount, null);
+            taskCount = 0;
+            executingCount = 0;
+            startingCount = 0;
+            if (taskEntries.length > MAX_RETAINED_CAPACITY) taskEntries = new EntityAITaskEntry[8];
+            if (executingEntries.length > MAX_RETAINED_CAPACITY) executingEntries = new EntityAITaskEntry[8];
+            if (starting.length > MAX_RETAINED_CAPACITY) starting = new EntityAITaskEntry[8];
+        }
     }
 
     private boolean canContinue(EntityAITaskEntry e) {

@@ -667,7 +667,12 @@ public abstract class EntityPlayer extends EntityLivingBase {
         return -0.35D;
     }
 
+    /** 1.12's client respawn request (the death screen's Respawn button and mods such as SRP's escape button). */
     public void respawnPlayer() {
+        if (mcc$entity instanceof net.minecraft.client.player.LocalPlayer local && local.connection != null) {
+            local.connection.send(new net.minecraft.network.protocol.game.ServerboundClientCommandPacket(
+                    net.minecraft.network.protocol.game.ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        }
     }
 
     /** Also gives the health back; the server owns it, so nothing happens to it on a client. */

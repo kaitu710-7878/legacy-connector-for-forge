@@ -140,7 +140,9 @@ public final class Registries1122 {
         }
     });
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static final Reg POTION_TYPES = new Reg(null, o -> {});
+    public static final Reg POTION_TYPES = new Reg(null, o -> {
+        if (o instanceof legacyconnector.v1_12_2.net.minecraft.potion.PotionType type) type.registerModern(type);
+    });
 
     static {
         // the one registry GameData.init built with disableOverrides()

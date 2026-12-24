@@ -20,7 +20,7 @@ import terrablender.api.Regions;
  * on. Legacy biomes with the same analog are in different regions ({@link BiomePlacement#region}), so each fills whole areas.
  * TerraBlender picks between these regions, the vanilla one and other mods' regions by the region weights.
  *
- * <p>TerraBlender is a required dependency; this bridge is looked up by name from BiomePlacement so a linkage failure is caught there.
+ * <p>TerraBlender is optional; this bridge is looked up by name from BiomePlacement so a missing mod or linkage failure is caught there.
  */
 public final class LegacyRegion extends Region {
     public static final ResourceLocation NAME = new ResourceLocation("legacyconnector", "legacy_overworld");
@@ -42,7 +42,8 @@ public final class LegacyRegion extends Region {
     public void addBiomes(Registry<Biome> registry, Consumer<Pair<Climate.ParameterPoint, ResourceKey<Biome>>> mapper) {
         try {
             List<BiomePlacement.Entry> entries = BiomePlacement.entries().stream()
-                    .filter(e -> registry.containsKey(e.biome()) && registry.containsKey(e.analog())).toList();
+                    .filter(e -> registry.containsKey(e.biome()) && registry.containsKey(e.analog()))
+                    .map(e -> e.hill() == null || registry.containsKey(e.hill()) ? e : e.withHill(null)).toList();
             List<Pair<Climate.ParameterPoint, ResourceKey<Biome>>> points =
                     BiomePlacement.region(BiomePlacement.vanillaOverworld(), entries, index, count, k -> k, k -> k, dev.modding.legacyconnector.core.LegacyConfig.legacyBiomeFrequency());
             points.forEach(mapper);

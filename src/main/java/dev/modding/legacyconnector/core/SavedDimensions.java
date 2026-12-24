@@ -45,16 +45,20 @@ public final class SavedDimensions {
     static Dynamic<?> withoutBiomes(Dynamic<?> settings, Set<String> legacy, Predicate<ResourceLocation> biomeExists) {
         Set<String> gone = new java.util.TreeSet<>();
         Dynamic<?> result = settings.update("dimensions", dimensions -> dimensions.updateMapValues(entry -> entry.mapSecond(stem ->
-                stem.update("generator", generator -> generator.update("biome_source", source -> source.update("biomes", biomes -> {
-                    var listed = biomes.asStreamOpt().result().orElse(null);
-                    if (listed == null) return biomes; // one biome or a tag
-                    return biomes.createList(listed.filter(biome -> {
-                        ResourceLocation name = ResourceLocation.tryParse(biome.asString(""));
-                        if (name == null || !legacy.contains(name.getNamespace()) || biomeExists.test(name)) return true;
-                        gone.add(name.toString());
-                        return false;
-                    }).map(biome -> (Dynamic<?>) biome));
-                }))))));
+                stem.update("generator", generator -> generator.update("biome_source", source -> {
+                    // a legacy biome source (the connector's own) lists every legacy biome, including those of mods that are not loaded now
+                    boolean legacySource = source.get("type").asString("").startsWith("legacyconnector:");
+                    return source.update("biomes", biomes -> {
+                        var listed = biomes.asStreamOpt().result().orElse(null);
+                        if (listed == null) return biomes; // one biome or a tag
+                        return biomes.createList(listed.filter(biome -> {
+                            ResourceLocation name = ResourceLocation.tryParse(biome.asString(""));
+                            if (name == null || (!legacySource && !legacy.contains(name.getNamespace())) || biomeExists.test(name)) return true;
+                            gone.add(name.toString());
+                            return false;
+                        }).map(biome -> (Dynamic<?>) biome));
+                    });
+                })))));
         if (gone.isEmpty()) return settings;
         LOG.warn("The world's dimensions list {} biome(s) of legacy mods that do not exist now; it opens without them: {}", gone.size(), gone);
         return result;

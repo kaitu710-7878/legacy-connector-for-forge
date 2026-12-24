@@ -194,7 +194,7 @@ final class LegacyMixinConfigs {
                 }
                 cfg.remove("refmap");
                 // GTNH Mixin's "0.8.5-GTNH": the host's Mixin is newer than any legacy one
-                cfg.remove("minVersion");
+                cfg.addProperty("minVersion", "0.8");
                 if (cfg.has("compatibilityLevel") && cfg.get("compatibilityLevel").isJsonPrimitive()) {
                     String level = cfg.get("compatibilityLevel").getAsString();
                     if (level.startsWith("JAVA_")) {

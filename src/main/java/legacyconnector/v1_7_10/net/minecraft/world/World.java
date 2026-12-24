@@ -374,13 +374,13 @@ public class World implements IBlockAccess {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof World other)) return false;
-        Level mine = mcc$fullLevel();
-        return mine != null && mine == other.mcc$fullLevel();
+        Level mine = mcc$levelObject();
+        return mine != null && mine == other.mcc$levelObject();
     }
 
     @Override
     public int hashCode() {
-        Level level = mcc$fullLevel();
+        Level level = mcc$levelObject();
         return level != null ? System.identityHashCode(level) : System.identityHashCode(this);
     }
 
@@ -2999,8 +2999,10 @@ public class World implements IBlockAccess {
         mcc$get$provider(this).calculateInitialWeather();
     }
 
-    /** Sky light is computed by the modern light engine. */
+    /** Sky light is computed by the modern light engine; only the time-of-day darkening is set as 1.7.10's did. */
     public void calculateInitialSkylight() {
+        int i = calculateSkylightSubtracted(1.0F);
+        if (i != mcc$get$skylightSubtracted(this)) mcc$set$skylightSubtracted(this, i);
     }
 
     public boolean canBlockFreeze(int x, int y, int z, boolean byWater) {
@@ -3762,8 +3764,31 @@ public class World implements IBlockAccess {
         return getCurrentMoonPhaseFactor();
     }
 
+    /**
+     * The share of sample points of the box that see {@code origin} without a block in between, as 1.7.10 counted the exposure of an
+     * entity to an explosion (mods' own explosions, grenades and blasts scale their damage and push by it: through a wall the
+     * answer is 0, behind cover it is partial).
+     */
     public float getBlockDensity(legacyconnector.v1_7_10.net.minecraft.util.Vec3 origin, AxisAlignedBB box) {
-        return 1.0F;
+        if (origin == null || box == null) return 1.0F;
+        double stepX = 1.0D / ((box.maxX - box.minX) * 2.0D + 1.0D);
+        double stepY = 1.0D / ((box.maxY - box.minY) * 2.0D + 1.0D);
+        double stepZ = 1.0D / ((box.maxZ - box.minZ) * 2.0D + 1.0D);
+        if (stepX < 0.0D || stepY < 0.0D || stepZ < 0.0D) return 0.0F;
+        int seen = 0;
+        int total = 0;
+        for (float fx = 0.0F; fx <= 1.0F; fx = (float) (fx + stepX)) {
+            for (float fy = 0.0F; fy <= 1.0F; fy = (float) (fy + stepY)) {
+                for (float fz = 0.0F; fz <= 1.0F; fz = (float) (fz + stepZ)) {
+                    double x = box.minX + (box.maxX - box.minX) * fx;
+                    double y = box.minY + (box.maxY - box.minY) * fy;
+                    double z = box.minZ + (box.maxZ - box.minZ) * fz;
+                    if (rayTraceBlocks(legacyconnector.v1_7_10.net.minecraft.util.Vec3.createVectorHelper(x, y, z), origin, false, true, false) == null) seen++;
+                    total++;
+                }
+            }
+        }
+        return total == 0 ? 1.0F : (float) seen / (float) total;
     }
 
     public void makeFireworks(double x, double y, double z, double motionX, double motionY, double motionZ, legacyconnector.v1_7_10.net.minecraft.nbt.NBTTagCompound tag) {

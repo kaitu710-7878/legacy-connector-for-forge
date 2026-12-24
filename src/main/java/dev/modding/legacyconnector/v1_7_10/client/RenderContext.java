@@ -1183,6 +1183,11 @@ public final class RenderContext {
         s.lighting = false; // RenderHelper.disableStandardItemLighting ran there too
     }
 
+    /** Re-enables the lightmap unit after {@link #disableLightmap} (1.7.10's EntityRenderer.enableLightmap). */
+    public static void enableLightmap() {
+        st().lightmap = true;
+    }
+
     /** glIsEnabled(GL_TEXTURE_2D) for the active unit. */
     public static boolean unitTexture2d() {
         State s = st();
