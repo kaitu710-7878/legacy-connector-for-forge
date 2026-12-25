@@ -1,5 +1,39 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc8
+
+### English
+- Fixed all filled IC2 fluid cells (including lava, coolant, etc.) rendering with the water cell texture: IC2's `FluidCellModel` (`MaskOverlayModel` / `MergedItemModel`) reuses `BakedQuad` instances per thread and mutates their `getVertexData()` arrays in place, which became stale under `Quads1122.toModern`'s `quad.mcc$modern` cache. `BakedQuad` now tracks when its vertex array is exposed via `getVertexData()` so mutated quads are never served from a stale modern cache.
+
+### 日本語
+- 空のセル以外のすべての IC2 流体セル（溶岩・冷却剤等を含む）が水入りセルのテクスチャで描画される不具合を修正：IC2 の `FluidCellModel`（`MaskOverlayModel` / `MergedItemModel`）がスレッドごとに同一の `BakedQuad` を使い回して `getVertexData()` の配列をインプレース書き換えしているのに対し、`Quads1122.toModern` が最初に変換した `quad.mcc$modern` をキャッシュし続けていたため、`getVertexData()` で頂点配列が外部参照されたクワッドはキャッシュを無効化・再変換するよう修正しました。
+
+## 1.0.0-rc7
+
+### English
+- Fixed IC2 (1.12.2) fluid names inside fluid cells showing raw translation keys (e.g. `ic2.coolant`, `ic2.distilled_water`) in tooltips: `legacyconnector.v1_12_2.net.minecraftforge.fluids.Fluid.getLocalizedName` now checks 1.12.2 `I18n` tables (`client.resources.I18n` and `util.text.translation.I18n`), resolving mod-injected translations such as IC2's `lang_ic2/*.properties`.
+
+### 日本語
+- IC2 (1.12.2) のセル等に入っている IC2 由来液体のツールチップ名称が内部キー（例：`ic2.coolant`、`ic2.distilled_water`）のまま表示される不具合を修正：`legacyconnector.v1_12_2.net.minecraftforge.fluids.Fluid.getLocalizedName` で 1.12.2 の `I18n` テーブル（`client.resources.I18n` および `util.text.translation.I18n`）を参照するようにし、IC2 が独自に注入する `lang_ic2/*.properties` の翻訳が正しく表示されるようにしました。
+
+## 1.0.0-rc6
+
+### English
+- Fixed modern vanilla blocks (such as Powder Snow dropping Powder Snow Buckets) returning wrong items when destroyed by legacy 1.12.2 explosions or `Block.getDrops` / `dropBlockAsItemWithChance`: `legacyconnector.v1_12_2.net.minecraft.block.Block.getDrops` and `mcc$drops` now delegate to 1.20.1's block loot table (`net.minecraft.world.level.block.Block.getDrops`) for modern non-legacy blocks on the server thread, and `getItemDropped` returns `Items.AIR` for `Blocks.POWDER_SNOW` as an off-thread fallback.
+
+### 日本語
+- レガシー 1.12.2 MOD の爆発（IC2 等）や `Block.getDrops` / `dropBlockAsItemWithChance` で現代バニラブロックを破壊した際に、粉雪から粉雪バケツがドロップされるなどの不具合を修正：`legacyconnector.v1_12_2.net.minecraft.block.Block` の `getDrops` および `mcc$drops` で、現代ブロックについてはサーバーメインスレッド上で 1.20.1 のルートテーブル（`net.minecraft.world.level.block.Block.getDrops`）を参照するようにし、フォールバックの `getItemDropped` でも `Blocks.POWDER_SNOW` に対して `Items.AIR` を返すようにしました。
+
+## 1.0.0-rc5
+
+### English
+- Fixed IC2 (1.12.2) cables and machines failing to connect or transmit EU on first world startup (`Tile ... had the wrong world in grid update`): `WorldGenBridge1122` now passes the live `ServerLevel`'s `World` wrapper while routing block access through the generation region via `World.mcc$enterRegion`, so `Ic2WorldDecorator` no longer caches a temporary `WorldGenRegion` wrapper inside `WorldData` / `EnergyNetLocal`.
+- Fixed IC2 (1.12.2) crop sticks rendering sideways/offset and planted crops remaining invisible: `Assets1122.blockModels` now checks registered `ICustomModelLoader`s (`loaderAccepts`) before plain JSON resolution (`modelResolves`), matching Forge 1.12.2's precedence so `Ic2ModelLoader`'s `CropModel` is used for `ic2:crop/crop` instead of the static `crop.json` placeholder rotated by `facing=down`.
+
+### 日本語
+- 初回起動時（新規ワールド生成直後）に IC2 (1.12.2) のケーブルや機械が接続・通電しない問題（`Tile ... had the wrong world in grid update`）を修正：`WorldGenBridge1122` で一時的な `WorldGenRegion` 用 `WorldServer` ではなく実ワールドの `World` ラッパーを渡し、`World.mcc$enterRegion` で生成リージョンへブロックアクセスをルーティングするように変更し、`Ic2WorldDecorator` が `WorldData` / `EnergyNetLocal` に別インスタンスをキャッシュしないようにしました。
+- IC2 (1.12.2) の農業支柱モデルが横倒し・位置ズレし、植えた作物がレンダリングされない問題を修正：`Assets1122.blockModels` で JSON モデルの存在確認（`modelResolves`）より前にカスタムモデルローダーの確認（`loaderAccepts`）を行うようにし、`crop.json` が同梱されていても Forge 1.12.2 同様に `Ic2ModelLoader` の `CropModel` が優先使用されるようにしました。
+
 ## Unreleased / 未リリース
 
 ### English

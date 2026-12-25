@@ -16,6 +16,8 @@ public class BakedQuad {
     protected final boolean applyDiffuseLighting;
     /** The modern quad this one was made from (kept so drawing it again needs no conversion), or null. */
     public net.minecraft.client.renderer.block.model.BakedQuad mcc$modern;
+    /** True once external code requested the raw vertex array (e.g. IC2's MergedItemModel mutating UVs/colors in place). */
+    private boolean mcc$vertexDataExposed;
 
     @Deprecated
     public BakedQuad(int[] vertexDataIn, int tintIndexIn, EnumFacing faceIn, TextureAtlasSprite spriteIn) {
@@ -36,7 +38,18 @@ public class BakedQuad {
     }
 
     public int[] getVertexData() {
+        mcc$vertexDataExposed = true;
+        mcc$modern = null;
         return vertexData;
+    }
+
+    /** Internal read without marking the vertex array as externally mutated. */
+    public int[] mcc$vertexData() {
+        return vertexData;
+    }
+
+    public boolean mcc$isVertexDataExposed() {
+        return mcc$vertexDataExposed;
     }
 
     public boolean hasTintIndex() {

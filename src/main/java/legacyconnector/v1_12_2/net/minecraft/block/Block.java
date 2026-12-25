@@ -819,6 +819,9 @@ public class Block extends IForgeRegistryEntry.Impl<Block> {
     // ------------------------------------------------------------------ drops
 
     public legacyconnector.v1_12_2.net.minecraft.item.Item getItemDropped(legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState state, java.util.Random rand, int fortune) {
+        if (mcc$modern == net.minecraft.world.level.block.Blocks.POWDER_SNOW) {
+            return legacyconnector.v1_12_2.net.minecraft.init.Items.AIR;
+        }
         if (mcc$vanilla != null && fortune == 0) {
             String d = mcc$vanilla.get(mcc$vmeta(state), "drop");
             if (d != null) return d.equals("=") ? legacyconnector.v1_12_2.net.minecraft.item.Item.getItemFromBlock(this)
@@ -877,9 +880,46 @@ public class Block extends IForgeRegistryEntry.Impl<Block> {
         }
     }
 
+    /**
+     * Modern vanilla/mod block drops via the 1.20.1 loot table on the server thread (e.g. powder snow drops nothing instead of
+     * {@code Blocks.POWDER_SNOW.asItem()} = powder snow bucket during IC2 explosions). Returns null if not a modern block or off-thread.
+     */
+    private java.util.List<legacyconnector.v1_12_2.net.minecraft.item.ItemStack> mcc$modernDrops(
+            legacyconnector.v1_12_2.net.minecraft.world.IBlockAccess world, legacyconnector.v1_12_2.net.minecraft.util.math.BlockPos pos,
+            legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState state, int fortune) {
+        if (mcc$modern instanceof net.minecraft.world.level.block.Block
+                && !(mcc$modern instanceof dev.modding.legacyconnector.v1_12_2.adapter.Legacy1122Block)
+                && world instanceof legacyconnector.v1_12_2.net.minecraft.world.World w
+                && w.mcc$liveLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel
+                && serverLevel.getServer().isSameThread() && pos != null) {
+            try {
+                var modernPos = pos.mcc$modern();
+                var nativeState = state != null ? dev.modding.legacyconnector.v1_12_2.bridge.StatesBridge1122.toModern(state) : null;
+                var current = serverLevel.getBlockState(modernPos);
+                if (nativeState == null || current.getBlock() == nativeState.getBlock()) nativeState = current;
+                var tool = net.minecraft.world.item.ItemStack.EMPTY;
+                if (fortune > 0) {
+                    tool = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_PICKAXE);
+                    tool.enchant(net.minecraft.world.item.enchantment.Enchantments.BLOCK_FORTUNE, fortune);
+                }
+                java.util.List<legacyconnector.v1_12_2.net.minecraft.item.ItemStack> ret = new java.util.ArrayList<>();
+                for (var drop : net.minecraft.world.level.block.Block.getDrops(nativeState, serverLevel, modernPos, serverLevel.getBlockEntity(modernPos), null, tool)) {
+                    var legacy = dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.fromModern(drop);
+                    if (legacy != null && !legacy.isEmpty()) ret.add(legacy);
+                }
+                return ret;
+            } catch (RuntimeException | LinkageError e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     /** The block's drops through the modern block (which asks the mod's getDrops when it overrides it). */
     protected java.util.List<legacyconnector.v1_12_2.net.minecraft.item.ItemStack> mcc$drops(legacyconnector.v1_12_2.net.minecraft.world.World world, legacyconnector.v1_12_2.net.minecraft.util.math.BlockPos pos, legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState state, int fortune) {
         if (mcc$modern instanceof dev.modding.legacyconnector.v1_12_2.adapter.Legacy1122Block b) return b.legacyDrops(world, pos, state, fortune);
+        var modernDrops = mcc$modernDrops(world, pos, state, fortune);
+        if (modernDrops != null) return modernDrops;
         return mcc$defaultDrops(state, fortune);
     }
 
@@ -1653,10 +1693,15 @@ public class Block extends IForgeRegistryEntry.Impl<Block> {
         return state.isOpaqueCube();
     }
 
-    /** Forge: the drops of the block at a position, added to the list (getItemDropped x quantityDropped with damageDropped). */
+    /** Forge: the drops of the block at a position, added to the list (modern loot table for modern blocks, else getItemDropped x quantityDropped). */
     public void getDrops(legacyconnector.v1_12_2.net.minecraft.util.NonNullList<legacyconnector.v1_12_2.net.minecraft.item.ItemStack> drops,
             legacyconnector.v1_12_2.net.minecraft.world.IBlockAccess world, legacyconnector.v1_12_2.net.minecraft.util.math.BlockPos pos,
             legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState state, int fortune) {
+        var modernDrops = mcc$modernDrops(world, pos, state, fortune);
+        if (modernDrops != null) {
+            drops.addAll(modernDrops);
+            return;
+        }
         drops.addAll(mcc$defaultDrops(state, fortune));
     }
 

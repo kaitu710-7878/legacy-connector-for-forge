@@ -122,11 +122,23 @@ public final class WorldGenBridge1122 {
     }
 
     /**
+     * Uses the live level's {@link World} wrapper while routing this thread's block access through the generation region via
+     * {@link World#mcc$enterRegion}. Mods that cache per-dimension world objects during world generation (IC2's {@code WorldData}
+     * / {@code EnergyNetLocal}) then keep the same {@code World} instance that live tile entities later report.
+     */
+    private static World wrapGenerationWorld(WorldGenLevel level) {
+        if (level == null) return null;
+        var live = level.getLevel();
+        return live != null ? WorldBridge1122.wrap(live) : WorldBridge1122.wrap(level);
+    }
+
+    /**
      * Runs one generator for one chunk of an ordinary dimension, as {@link #decorate} would: Forge's chunk seed, the mod's lock, a view
      * of the generation region. A failure is logged (throttled) and swallowed.
      */
     private static void generateOne(WorldGenLevel level, int chunkX, int chunkZ, IWorldGenerator g, String modId) {
-        World world = WorldBridge1122.wrap(level);
+        World world = wrapGenerationWorld(level);
+        var previousRegion = World.mcc$enterRegion(level);
         legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$beginPopulating(chunkX, chunkZ);
         // a generator with a shifted pass leaves its ores to it (the normal pass refuses ore writes)
         boolean shifted = level.getMinBuildHeight() < 0 && dev.modding.legacyconnector.compat.DeepGenerationPolicy.permitsShiftedPass(g)
@@ -140,6 +152,7 @@ public final class WorldGenBridge1122 {
         } finally {
             if (shifted) World.mcc$setRefuseOres(false);
             legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$endPopulating();
+            World.mcc$leaveRegion(previousRegion);
             WorldBridge1122.mcc$releaseRegion();
         }
     }
@@ -150,7 +163,8 @@ public final class WorldGenBridge1122 {
      * the world bottoms, in whole veins.
      */
     private static void generateShifted(WorldGenLevel level, int chunkX, int chunkZ, IWorldGenerator g, int bottomY) {
-        World world = WorldBridge1122.wrap(level);
+        World world = wrapGenerationWorld(level);
+        var previousRegion = World.mcc$enterRegion(level);
         legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$beginPopulating(chunkX, chunkZ);
         World.mcc$enterShifted(bottomY);
         try {
@@ -158,6 +172,7 @@ public final class WorldGenBridge1122 {
         } finally {
             World.mcc$leaveShifted();
             legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$endPopulating();
+            World.mcc$leaveRegion(previousRegion);
             WorldBridge1122.mcc$releaseRegion();
         }
     }
@@ -205,30 +220,35 @@ public final class WorldGenBridge1122 {
         // a mod dimension's own generator posts its events; posting the overworld's as well ran every handler twice there
         boolean events = !modDimension && TerrainEvents1122.wanted();
         if (gens.isEmpty() && !events) return;
-        World world = WorldBridge1122.wrap(level);
+        World world = wrapGenerationWorld(level);
+        var previousRegion = World.mcc$enterRegion(level);
         try {
-            WorldEvents1122.earlyLoad(level, chunkX, chunkZ);
-        } catch (RuntimeException | LinkageError e) {
-            dev.modding.legacyconnector.core.worldgen.GenerationFailures.report(LOG, "1.12.2 chunk load events", null, "chunk " + chunkX + "," + chunkZ, e);
-        }
-        legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$beginPopulating(chunkX, chunkZ);
-        try {
-            // 1.12 populated the chunk (with its terrain events) before GameRegistry ran the mods' generators
-            long t0 = TIMING ? System.nanoTime() : 0;
-            if (events) TerrainEvents1122.populate(world, worldSeed, chunkX, chunkZ, GeneratorProviders1122.forWorld(world, DUMMY),
-                    !LegacyBiomes1122.isLegacyChunk(level, chunkX, chunkZ));
-            if (TIMING) time("terrain events (populate)", System.nanoTime() - t0);
-            Random fmlRandom = new Random(worldSeed);
-            long chunkSeed = chunkSeed(worldSeed, chunkX, chunkZ);
-            var provider = world.getChunkProvider();
-            // a coremod hook in place of GameRegistry.generateWorld (where 1.12 ran every generator of a chunk at once)
-            if (modDimension && CoremodSitesGame1122b.generatorsStoodIn(chunkX, chunkZ, world, GeneratorProviders1122.forWorld(world, DUMMY), provider)) return;
-            for (IWorldGenerator g : gens) {
-                fmlRandom.setSeed(chunkSeed);
-                runOne(world, chunkX, chunkZ, g, fmlRandom, provider);
+            try {
+                WorldEvents1122.earlyLoad(level, chunkX, chunkZ);
+            } catch (RuntimeException | LinkageError e) {
+                dev.modding.legacyconnector.core.worldgen.GenerationFailures.report(LOG, "1.12.2 chunk load events", null, "chunk " + chunkX + "," + chunkZ, e);
+            }
+            legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$beginPopulating(chunkX, chunkZ);
+            try {
+                // 1.12 populated the chunk (with its terrain events) before GameRegistry ran the mods' generators
+                long t0 = TIMING ? System.nanoTime() : 0;
+                if (events) TerrainEvents1122.populate(world, worldSeed, chunkX, chunkZ, GeneratorProviders1122.forWorld(world, DUMMY),
+                        !LegacyBiomes1122.isLegacyChunk(level, chunkX, chunkZ));
+                if (TIMING) time("terrain events (populate)", System.nanoTime() - t0);
+                Random fmlRandom = new Random(worldSeed);
+                long chunkSeed = chunkSeed(worldSeed, chunkX, chunkZ);
+                var provider = world.getChunkProvider();
+                // a coremod hook in place of GameRegistry.generateWorld (where 1.12 ran every generator of a chunk at once)
+                if (modDimension && CoremodSitesGame1122b.generatorsStoodIn(chunkX, chunkZ, world, GeneratorProviders1122.forWorld(world, DUMMY), provider)) return;
+                for (IWorldGenerator g : gens) {
+                    fmlRandom.setSeed(chunkSeed);
+                    runOne(world, chunkX, chunkZ, g, fmlRandom, provider);
+                }
+            } finally {
+                legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$endPopulating();
             }
         } finally {
-            legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$endPopulating();
+            World.mcc$leaveRegion(previousRegion);
             WorldBridge1122.mcc$releaseRegion();
         }
     }

@@ -2896,32 +2896,32 @@ public final class Assets1122 implements GeneratedPack.Contributor {
                     textures == null ? null : blockId.getPath() + "_" + key, out));
             return copy;
         }
-        if (!modelResolves(modelNs, modelPath, out, 0)) {
-            // a model no json file describes may belong to a mod's own ModelLoader (Immersive Engineering's "smartmodel/connector"): the
-            // variant is baked from that loader at ModelEvent (CustomModels1122), the blockstate gets a plain cube until then
-            java.util.regex.Matcher meta = java.util.regex.Pattern.compile("(meta_(\\d+)|state_\\d+)(_\\d+)?(_sub(\\d+))?").matcher(key);
-            IBlockState ofState = key.startsWith("state_") ? LOADER_STATE.get() : null;
-            if (loaderPath != null && loaderAccepts(modelNs, loaderPath)) modelPath = loaderPath;
-            if (meta.matches() && loaderAccepts(modelNs, modelPath) && (ofState != null || meta.group(2) != null)) {
-                int n = meta.group(2) != null ? Integer.parseInt(meta.group(2)) : -1;
-                if (meta.group(4) != null) {
-                    int index = Integer.parseInt(meta.group(5));
-                    if (LOADER_SUBS.stream().noneMatch(v -> v.block().equals(blockId) && v.meta() == n && v.index() == index
-                            && java.util.Objects.equals(v.state(), ofState))) {
-                        LOADER_SUBS.add(new LoaderSub(blockId, n, index, modelNs, modelPath, source.deepCopy(), ofState));
-                    }
-                } else if (LOADER_VARIANTS.stream().noneMatch(v -> v.block().equals(blockId) && v.meta() == n && java.util.Objects.equals(v.state(), ofState))) {
-                    LOADER_VARIANTS.add(new LoaderVariant(blockId, n, modelNs, modelPath, source.deepCopy(), ofState));
+        // Forge 1.12 checked custom model loaders before plain JSON models (IC2's CropModel registers models/block/crop/crop even though
+        // a placeholder crop.json also ships in the jar): record loader-owned variants before falling back to JSON resolution.
+        java.util.regex.Matcher meta = java.util.regex.Pattern.compile("(meta_(\\d+)|state_\\d+)(_\\d+)?(_sub(\\d+))?").matcher(key);
+        IBlockState ofState = key.startsWith("state_") ? LOADER_STATE.get() : null;
+        String acceptedLoaderPath = loaderPath != null && loaderAccepts(modelNs, loaderPath) ? loaderPath
+                : loaderAccepts(modelNs, modelPath) ? modelPath : null;
+        if (acceptedLoaderPath != null && meta.matches() && (ofState != null || meta.group(2) != null)) {
+            int n = meta.group(2) != null ? Integer.parseInt(meta.group(2)) : -1;
+            if (meta.group(4) != null) {
+                int index = Integer.parseInt(meta.group(5));
+                if (LOADER_SUBS.stream().noneMatch(v -> v.block().equals(blockId) && v.meta() == n && v.index() == index
+                        && java.util.Objects.equals(v.state(), ofState))) {
+                    LOADER_SUBS.add(new LoaderSub(blockId, n, index, modelNs, acceptedLoaderPath, source.deepCopy(), ofState));
                 }
-                return fallbackModel(blockId, source, key, out) instanceof JsonObject placeholder ? placeholder : null;
+            } else if (LOADER_VARIANTS.stream().noneMatch(v -> v.block().equals(blockId) && v.meta() == n && java.util.Objects.equals(v.state(), ofState))) {
+                LOADER_VARIANTS.add(new LoaderVariant(blockId, n, modelNs, acceptedLoaderPath, source.deepCopy(), ofState));
             }
+            return fallbackModel(blockId, source, key, out) instanceof JsonObject placeholder ? placeholder : null;
+        }
+        if (!modelResolves(modelNs, modelPath, out, 0)) {
             return null;
         }
         // a plain json submodel of a variant whose own model is a mod loader's (The Betweenlands' walls: a blank loader model and vanilla's wall_post /
         // wall_side as submodels): the loader variant is baked by CustomModels1122 and takes its submodels from LOADER_SUBS, so this one goes there too
         java.util.regex.Matcher plainSub = java.util.regex.Pattern.compile("(meta_(\\d+)|state_\\d+)(_\\d+)?_sub(\\d+)").matcher(key);
         if (plainSub.matches()) {
-            IBlockState ofState = key.startsWith("state_") ? LOADER_STATE.get() : null;
             int n = plainSub.group(2) != null ? Integer.parseInt(plainSub.group(2)) : -1;
             if (plainSub.group(2) != null || ofState != null) {
                 int index = Integer.parseInt(plainSub.group(4));

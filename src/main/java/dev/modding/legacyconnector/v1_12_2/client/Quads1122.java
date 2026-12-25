@@ -57,8 +57,8 @@ public final class Quads1122 {
 
     /** The modern quad of a legacy one (positions, colour, uvs, lightmap and normal carried over; sprite: its modern sprite). */
     public static net.minecraft.client.renderer.block.model.BakedQuad toModern(BakedQuad quad) {
-        if (quad.mcc$modern != null) return quad.mcc$modern;
-        int[] data = quad.getVertexData();
+        if (!quad.mcc$isVertexDataExposed() && quad.mcc$modern != null) return quad.mcc$modern;
+        int[] data = quad.mcc$vertexData();
         VertexFormat f = quad.getFormat() == null ? DefaultVertexFormats.ITEM : quad.getFormat();
         int stride = f.getSize();
         int pos = f.mcc$offsetOf(VertexFormatElement.EnumUsage.POSITION, 0);
@@ -95,7 +95,7 @@ public final class Quads1122 {
         if (sprite == null) sprite = missingSprite();
         var modern = new net.minecraft.client.renderer.block.model.BakedQuad(out, quad.getTintIndex(), direction(quad.getFace() == null ? EnumFacing.UP : quad.getFace()),
                 sprite, quad.shouldApplyDiffuseLighting());
-        quad.mcc$modern = modern;
+        if (!quad.mcc$isVertexDataExposed()) quad.mcc$modern = modern;
         return modern;
     }
 

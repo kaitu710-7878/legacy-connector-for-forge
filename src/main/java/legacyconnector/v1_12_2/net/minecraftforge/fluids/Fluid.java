@@ -70,8 +70,15 @@ public class Fluid {
      */
     public String getLocalizedName(FluidStack stack) {
         String key = getUnlocalizedName(stack);
-        var language = net.minecraft.locale.Language.getInstance();
-        if (key != null && language.has(key)) return language.getOrDefault(key);
+        if (key != null) {
+            // Check 1.12.2 I18n tables (including mod-injected translations such as IC2's lang_ic2/*.properties) before falling back.
+            if (legacyconnector.v1_12_2.net.minecraft.client.resources.I18n.hasKey(key)) {
+                return legacyconnector.v1_12_2.net.minecraft.client.resources.I18n.format(key);
+            }
+            if (legacyconnector.v1_12_2.net.minecraft.util.text.translation.I18n.canTranslate(key)) {
+                return legacyconnector.v1_12_2.net.minecraft.util.text.translation.I18n.translateToLocal(key);
+            }
+        }
         try {
             var modern = dev.modding.legacyconnector.v1_12_2.bridge.FluidBridge1122.modernOf(this);
             // the layer's own fluid type asks this method for its name (JEI's start overflowed the stack): only another fluid's name counts
