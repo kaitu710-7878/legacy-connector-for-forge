@@ -512,10 +512,35 @@ public class Chunk {
         var chunk = mcc$liveChunk();
         if (chunk == null || mcc$biomes == null || mcc$biomesRead == null) return;
         if (!(chunk.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) return;
+        // cheap diff first: full array equal => nothing to do (mods call isModified every time they touch a chunk)
+        boolean any = false;
+        for (int i = 0; i < 256 && !any; i++) any = mcc$biomes[i] != mcc$biomesRead[i];
+        if (!any) return;
+        // a mod that writes every column and then sets isModified (a biome sync packet: WorldUtil.setBiome per column)
+        // flushed one full-chunk biome write + resend packet per column; the end-of-tick flush writes the net change once
+        if (PENDING_FLUSH.add(this)) return;
+        mcc$doFlush();
+    }
+
+    /** The chunks whose biome arrays changed since the last end-of-tick flush (a set is what dedupes). */
+    private static final java.util.Set<Chunk> PENDING_FLUSH = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    /** The biome writes queued this tick, written at ServerTickEvent.END (one fillBiomesFromNoise + one resend per chunk). */
+    public static void mcc$endTickFlushBiomes() {
+        if (PENDING_FLUSH.isEmpty()) return;
+        var chunks = new ArrayList<>(PENDING_FLUSH);
+        PENDING_FLUSH.clear();
+        for (Chunk c : chunks) c.mcc$doFlush();
+    }
+
+    private void mcc$doFlush() {
+        var chunk = mcc$liveChunk();
+        if (chunk == null || mcc$biomes == null || mcc$biomesRead == null) return;
+        if (!(chunk.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) return;
         var registry = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
         @SuppressWarnings("unchecked")
         net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome>[] cells = new net.minecraft.core.Holder[16];
-        boolean any = false;
+        boolean write = false;
         for (int i = 0; i < 256; i++) {
             if (mcc$biomes[i] == mcc$biomesRead[i]) continue;
             var legacy = legacyconnector.v1_7_10.net.minecraft.world.biome.BiomeGenBase.getBiome(mcc$biomes[i] & 255);
@@ -525,10 +550,10 @@ public class Chunk {
             if (holder.isEmpty()) continue;
             int x = i & 15, z = i >> 4;
             cells[(z >> 2) << 2 | (x >> 2)] = holder.get();
-            any = true;
+            write = true;
         }
         mcc$biomesRead = mcc$biomes.clone();
-        if (!any) return;
+        if (!write) return;
         int baseX = net.minecraft.core.QuartPos.fromBlock(chunk.getPos().getMinBlockX());
         int baseZ = net.minecraft.core.QuartPos.fromBlock(chunk.getPos().getMinBlockZ());
         chunk.fillBiomesFromNoise((qx, qy, qz, sampler) -> {

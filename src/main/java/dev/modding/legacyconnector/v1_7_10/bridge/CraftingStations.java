@@ -152,7 +152,6 @@ public final class CraftingStations {
 
     /** The blocks whose tile entity is crafted at through a container that does the lookup itself. */
     private static void addContainerStations(List<ItemStack> items, List<net.minecraft.world.item.ItemStack> out) {
-        Map<Class<?>, Boolean> served = new HashMap<>();
         for (ItemStack s : items) {
             try {
                 if (s == null || !(s.getItem() instanceof ItemBlock ib) || ib.mcc$block() == null) continue;
@@ -160,7 +159,7 @@ public final class CraftingStations {
                 int meta = ib.getMetadata(s.getItemDamage());
                 if (!block.hasTileEntity(meta)) continue;
                 TileEntity te = block.createTileEntity(null, meta);
-                if (te == null || !served.computeIfAbsent(te.getClass(), CraftingStations::hasCraftingContainer)) continue;
+                if (te == null || !hasCraftingContainer(te.getClass())) continue;
                 net.minecraft.world.item.ItemStack modern = s.mcc$modern();
                 if (modern.isEmpty() || out.stream().anyMatch(o -> net.minecraft.world.item.ItemStack.isSameItemSameTags(o, modern))) continue;
                 out.add(modern.copyWithCount(1));
@@ -192,6 +191,9 @@ public final class CraftingStations {
         });
     }
 
+    /** Verdicts of {@link #hasCraftingContainer}: the sibling-class scan reads many class files per tile class. */
+    private static final Map<String, Boolean> CONTAINERS = new HashMap<>();
+
     /**
      * Whether a class beside the tile entity is a crafting container for it: its constructor takes the tile, it looks crafting recipes up
      * and it makes a crafting result slot (a pattern encoder that only previews the result has none).
@@ -199,6 +201,10 @@ public final class CraftingStations {
     private static boolean hasCraftingContainer(Class<?> tile) {
         String name = tile.getName();
         if (isShim(name) || name.lastIndexOf('.') < 0) return false;
+        Boolean known = CONTAINERS.get(name);
+        if (known != null) return known;
+        CONTAINERS.put(name, false); // cycles end here
+        boolean result = false;
         String parameter = "L" + name.replace('.', '/') + ";";
         ClassLoader loader = tile.getClassLoader();
         for (String candidate : classesIn(name.substring(0, name.lastIndexOf('.')))) {
@@ -207,10 +213,12 @@ public final class CraftingStations {
             Scan scan = scan(bytes);
             if (!scan.crafts() || scan.constructors.stream().noneMatch(d -> d.contains(parameter))) continue;
             for (String made : scan.created) {
-                if (isCraftingSlot(made, loader)) return true;
+                if (isCraftingSlot(made, loader)) { result = true; break; }
             }
+            if (result) break;
         }
-        return false;
+        CONTAINERS.put(name, result);
+        return result;
     }
 
     private static boolean isCraftingSlot(String name, ClassLoader loader) {
@@ -355,14 +363,20 @@ public final class CraftingStations {
 
     private static int missingBytes;
     private static int fromModFiles;
+    /** Class bytes read from mod files, by resource path: the scan inflates 28,827 class files per JEI run otherwise (each a full zip walk + inflate), and the whole stall shows in one frame. */
+    private static final Map<String, byte[]> FILE_BYTES = new HashMap<>();
 
     private static byte[] modFileBytes(String path) {
+        byte[] cached = FILE_BYTES.get(path);
+        if (cached != null) return cached;
         try {
             for (var info : net.minecraftforge.fml.ModList.get().getModFiles()) {
                 java.nio.file.Path p = info.getFile().findResource(path);
                 if (java.nio.file.Files.isRegularFile(p)) {
                     fromModFiles++;
-                    return java.nio.file.Files.readAllBytes(p);
+                    byte[] bytes = java.nio.file.Files.readAllBytes(p);
+                    FILE_BYTES.put(path, bytes);
+                    return bytes;
                 }
             }
         } catch (Exception | LinkageError e) {

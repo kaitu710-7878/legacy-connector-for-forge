@@ -104,10 +104,51 @@ public class RenderGlobal {
         var mc = net.minecraft.client.Minecraft.getInstance();
         // the integrated server's thread runs legacy code that marks blocks too: the renderer is for the render thread
         if (!mc.isSameThread()) {
-            mc.execute(() -> mcc$dirty(x1, y1, z1, x2, y2, z2));
+            // queued ranges are merged and marked once per frame (mcc$flushDirty): a mod that marks a chunk column per
+            // biome cell queued hundreds of full-range walks behind one frame and froze the client for seconds
+            PENDING.add(new int[] {x1, y1, z1, x2, y2, z2});
             return;
         }
         mcc$setDirty(x1, y1, z1, x2, y2, z2);
+    }
+
+    /**
+     * Ranges queued from other threads, merged into one mark per frame. A mod that marks a chunk column per biome cell (HBM's biome
+     * sync marks the same 16x16x256 range once per column: 256 queued walks of the range) froze the client for seconds on one packet;
+     * merged, the union marks exactly the same sections in one walk. Flushed from ClientEvents1710 at RenderTickEvent.END.
+     */
+    private static final java.util.concurrent.ConcurrentLinkedQueue<int[]> PENDING = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Marks the union of the queued ranges (the render thread only). */
+    public static void mcc$flushDirty() {
+        if (PENDING.isEmpty()) return;
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        var renderer = mc.levelRenderer;
+        if (renderer == null) { PENDING.clear(); return; }
+        var level = mc.level;
+        if (level == null) { PENDING.clear(); return; }
+        int[] r;
+        if (PENDING.size() == 1) {
+            r = PENDING.poll();
+            mcc$setDirty(r[0], r[1], r[2], r[3], r[4], r[5]);
+            return;
+        }
+        // ponytail: a bounding box of the queued ranges; sub-ranges that cover nothing new cost only the sections they share
+        var cam = mc.gameRenderer.getMainCamera().getBlockPosition();
+        int reach = (mc.options.getEffectiveRenderDistance() + 1) * 16;
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        while ((r = PENDING.poll()) != null) {
+            int ax1 = Math.max(r[0], cam.getX() - reach), ax2 = Math.min(r[3], cam.getX() + reach);
+            int ay1 = Math.max(r[1], level.getMinBuildHeight()), ay2 = Math.min(r[4], level.getMaxBuildHeight() - 1);
+            int az1 = Math.max(r[2], cam.getZ() - reach), az2 = Math.min(r[5], cam.getZ() + reach);
+            if (ax1 > ax2 || ay1 > ay2 || az1 > az2) continue;
+            minX = Math.min(minX, ax1); maxX = Math.max(maxX, ax2);
+            minY = Math.min(minY, ay1); maxY = Math.max(maxY, ay2);
+            minZ = Math.min(minZ, az1); maxZ = Math.max(maxZ, az2);
+        }
+        if (minX > maxX) return;
+        mcc$setDirty(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     public void markBlocksForUpdate(int x1, int y1, int z1, int x2, int y2, int z2) {

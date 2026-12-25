@@ -62,6 +62,7 @@ public final class LegacyMods {
         MODS.add(mod);
         orderCache = null;
         families = null;
+        FAMILY_ANSWERS.clear();
         BY_LEGACY_ID.put(mod.legacyId.toLowerCase(Locale.ROOT), mod);
     }
 
@@ -389,11 +390,17 @@ public final class LegacyMods {
                 || dev.modding.legacyconnector.core.LegacyLifecycle.isPartlyLoaded(record);
     }
 
+    /** Answers of {@link #hasFamily}: the ore lookups of every recipe check ask (the Set12.contains here showed in a JEI startup profile). */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> FAMILY_ANSWERS = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** True when at least one loaded legacy mod runs on the platform family of {@code version} (see {@link #family}). */
     public static boolean hasFamily(String version) {
-        java.util.Set<String> known = families;
-        if (known == null) known = families();
-        return known.contains(family(version));
+        String fam = family(version);
+        return FAMILY_ANSWERS.computeIfAbsent(fam, f -> {
+            java.util.Set<String> known = families;
+            if (known == null) known = families();
+            return known.contains(f);
+        });
     }
 
     /** The platform families of the loaded mods, recomputed after a mod is added ({@link #hasFamily} is asked on every ore lookup). */

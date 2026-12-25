@@ -167,6 +167,10 @@ public final class EventBridge1710 {
         DimensionHooks1710.register(gameBus);
         // ---- FML bus: ticks
         gameBus.addListener((net.minecraftforge.event.TickEvent.ServerTickEvent e) -> {
+            // run-time biome writes (1.7.10 Chunk.setBiomeArray / isModified) flush once per tick, not once per column
+            if (e.phase == net.minecraftforge.event.TickEvent.Phase.END) {
+                try { legacyconnector.v1_7_10.net.minecraft.world.chunk.Chunk.mcc$endTickFlushBiomes(); } catch (RuntimeException | LinkageError t) { /* keep ticking */ }
+            }
             if (wants(fml(), TickEvent.ServerTickEvent.class)) {
                 fml().post(new TickEvent.ServerTickEvent(e.phase == net.minecraftforge.event.TickEvent.Phase.START ? TickEvent.Phase.START : TickEvent.Phase.END));
             }

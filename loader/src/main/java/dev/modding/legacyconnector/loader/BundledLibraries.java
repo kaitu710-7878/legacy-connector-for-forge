@@ -488,11 +488,23 @@ final class BundledLibraries {
 
     private static Set<String> packages(byte[] jar) throws IOException {
         Set<String> out = new TreeSet<>();
+        packages(jar, out, 0);
+        return out;
+    }
+
+    /** Packages of a jar and of the jars nested in it in turn (ModernFix nests MixinExtras two deep: jarjar wrapper -> META-INF/jars/): a wrapped library is a second exporter the same way a top-level one is. */
+    private static void packages(byte[] jar, Set<String> out, int depth) throws IOException {
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(jar))) {
             ZipEntry e;
-            while ((e = in.getNextEntry()) != null) addPackage(out, e.getName());
+            while ((e = in.getNextEntry()) != null) {
+                String n = e.getName();
+                if (isNestedLibraryJar(n) && depth < 4) {
+                    packages(in.readAllBytes(), out, depth + 1);
+                    continue;
+                }
+                addPackage(out, n);
+            }
         }
-        return out;
     }
 
     private static void addPackage(Set<String> out, String entry) {

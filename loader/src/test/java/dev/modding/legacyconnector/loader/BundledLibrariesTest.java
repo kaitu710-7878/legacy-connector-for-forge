@@ -95,4 +95,32 @@ class BundledLibrariesTest {
         }
         assertEquals(java.util.Map.of(pkg + "/Hook.class", 1, pkg + "/Parseable.class", 1, pkg + "/Path.class", 1), found);
     }
+    // ModernFix nests MixinExtras two deep (jarjar wrapper -> META-INF/jars/); its packages are a second
+    // exporter, so Legacy Connector's bundled copy must stand down (issue: crash with ModernFix + FerriteCore)
+    @Test
+    void wrappedNestedLibraryPackagesCountAsProvided() throws IOException {
+        // outside the scanned folders: only the wrapper is seen as a jar of the pack
+        Path build = tempDir.resolve("build");
+        Files.createDirectories(build);
+        Path deep = build.resolve("MixinExtras-0.4.1.jar");
+        Files.write(deep, jarOf("com/llamalad7/mixinextras/sugar/Share.class"));
+        var wrapperBytes = new java.io.ByteArrayOutputStream();
+        try (JarOutputStream zip = new JarOutputStream(wrapperBytes)) {
+            zip.putNextEntry(new ZipEntry("META-INF/jars/MixinExtras-0.4.1.jar"));
+            zip.write(Files.readAllBytes(deep));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("com/llamalad7/mixinextras/platform/forge/ForgeMod.class"));
+            zip.closeEntry();
+        }
+        Path wrapper = tempDir.resolve("wrapper.jar");
+        Files.write(wrapper, wrapperBytes.toByteArray());
+        Path legacyDir = tempDir.resolve("mods");
+        Files.createDirectories(legacyDir);
+
+        var providers = BundledLibraries.scanProviders(java.util.List.of(tempDir, legacyDir), java.util.Set.of());
+
+        assertTrue(providers.containsKey("com/llamalad7/mixinextras/sugar"), providers.toString());
+        assertTrue(providers.get("com/llamalad7/mixinextras/sugar").endsWith(" (nested MixinExtras-0.4.1.jar)"), providers.toString());
+        assertEquals("wrapper.jar", providers.get("com/llamalad7/mixinextras/platform/forge"));
+    }
 }

@@ -72,7 +72,10 @@ public final class ClientEvents1710 {
         bus.addListener(ClientEvents1710::onFov);
         bus.addListener(ClientEvents1710::onCameraAngles);
         bus.addListener(ClientEvents1710::onBlockOverlay);
-        bus.addListener((net.minecraftforge.event.TickEvent.RenderTickEvent e) -> { if (e.phase == net.minecraftforge.event.TickEvent.Phase.START) frame++; });
+        bus.addListener((net.minecraftforge.event.TickEvent.RenderTickEvent e) -> {
+            if (e.phase == net.minecraftforge.event.TickEvent.Phase.START) frame++;
+            else legacyconnector.v1_7_10.net.minecraft.client.renderer.RenderGlobal.mcc$flushDirty(); // merged range marks queued off the render thread
+        });
         bus.addListener(ClientEvents1710::onHand);
         bus.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGH, (net.minecraftforge.event.TickEvent.ClientTickEvent e) -> {
             if (net.minecraft.client.Minecraft.getInstance().player != null && dev.modding.legacyconnector.core.LegacyMods.hasFamily("1.7.10")) syncEquipped();
