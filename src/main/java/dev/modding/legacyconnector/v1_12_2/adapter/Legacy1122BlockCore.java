@@ -826,7 +826,10 @@ public final class Legacy1122BlockCore {
     public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player, boolean willHarvest,
             net.minecraft.world.level.material.FluidState fluid) {
         if (!removed) return host.mcc$super$onDestroyedByPlayer(state, level, pos, player, willHarvest, fluid);
-        // the mod's removedByPlayer calls onBlockHarvested itself, as Forge's did
+        // The mod's removedByPlayer calls onBlockHarvested itself, as Forge's did. Modern Forge's default
+        // onDestroyedByPlayer first calls Block.playerWillDestroy, which sends the 2001 break event (sound and
+        // particles); a mod that replaces removedByPlayer still needs that event.
+        host.mcc$super$playerWillDestroy(level, pos, state, player);
         try {
             return legacy.removedByPlayer(state(state), world(level), pos(pos), player(player), willHarvest);
         } catch (RuntimeException | LinkageError e) {

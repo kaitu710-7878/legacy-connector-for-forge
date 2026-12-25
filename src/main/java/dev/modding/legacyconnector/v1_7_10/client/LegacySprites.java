@@ -248,6 +248,10 @@ public final class LegacySprites {
             });
         }
 
+        public static boolean vanillaTextureExists(String ns, String path) {
+            return readModern(ns, path) != null;
+        }
+
         static byte[] readModern(String ns, String path) {
             try {
                 var id = new net.minecraft.resources.ResourceLocation(ns, path);

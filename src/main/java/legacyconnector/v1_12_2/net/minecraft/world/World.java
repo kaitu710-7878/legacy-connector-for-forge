@@ -944,6 +944,13 @@ public class World implements IBlockAccess, legacyconnector.v1_12_2.net.minecraf
         boolean placed = level.setBlock(p, modernState, flags);
         if (placed) {
             dev.modding.legacyconnector.core.ClickAim.wrote(level, p, flags);
+            // A legacy item that places a tile block with flag 0 (IC2's crop stick) expects the block entity to
+            // exist before its immediate setTileEntity call; modern setBlock with no update flags may leave it out.
+            if (modernState.hasBlockEntity() && level.getBlockEntity(p) == null
+                    && modernState.getBlock() instanceof net.minecraft.world.level.block.EntityBlock entityBlock) {
+                var created = entityBlock.newBlockEntity(p, modernState);
+                if (created != null && level instanceof Level l) l.setBlockEntity(created);
+            }
             if (level instanceof ServerLevel server && modernState.hasBlockEntity()) {
                 var be = server.getBlockEntity(p);
                 if (be instanceof dev.modding.legacyconnector.v1_12_2.adapter.Legacy1122BlockEntity) {
@@ -1002,7 +1009,10 @@ public class World implements IBlockAccess, legacyconnector.v1_12_2.net.minecraf
 
     private boolean mcc$loaded(int x, int z) {
         // getChunkNow alone always returns null on a mod's worker thread, even for the chunk it just read.
-        return acc() instanceof ServerLevel sl ? dev.modding.legacyconnector.core.ReadyChunks.ready(sl, x, z) : acc().hasChunk(x, z);
+        // A chunk being loaded already has a holder before its full chunk is visible (IC2's energy net checks
+        // isBlockLoaded while queued cable additions are processed at login, and dropped every one of them).
+        return acc() instanceof ServerLevel sl ? sl.hasChunk(x, z) || dev.modding.legacyconnector.core.ReadyChunks.holder(sl, x, z) != null
+                || dev.modding.legacyconnector.core.ReadyChunks.ready(sl, x, z) : acc().hasChunk(x, z);
     }
 
     public boolean isAreaLoaded(BlockPos center, int radius) {
@@ -1847,6 +1857,16 @@ public class World implements IBlockAccess, legacyconnector.v1_12_2.net.minecraf
             return;
         }
         var be = acc().getBlockEntity(p);
+        if (be == null) {
+            var state = acc().getBlockState(p);
+            if (state.hasBlockEntity() && state.getBlock() instanceof net.minecraft.world.level.block.EntityBlock entityBlock) {
+                var created = entityBlock.newBlockEntity(p, state);
+                if (created != null && acc() instanceof Level l) {
+                    l.setBlockEntity(created);
+                    be = created;
+                }
+            }
+        }
         if (be instanceof dev.modding.legacyconnector.v1_12_2.adapter.Legacy1122BlockEntity host) {
             tileEntity.setPos(pos);
             host.mcc$setLegacy(tileEntity);

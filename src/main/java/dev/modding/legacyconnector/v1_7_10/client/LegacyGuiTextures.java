@@ -107,6 +107,9 @@ public final class LegacyGuiTextures {
 
     /** 1.12's toast sheet, rebuilt from the modern toast sprites (also contributed by the 1.12.2 asset pack). */
     public static void toasts(Map<String, Supplier<byte[]>> out) {
+        // 1.20.1 still ships the old toast sheet; overwriting it with the split-sprite layout (whose sprites do not exist
+        // there) made every advancement toast background transparent.
+        if (LegacySprites.ModResources.vanillaTextureExists("minecraft", "textures/gui/toasts.png")) return;
         try {
             // 1.12's toast sheet (IToast.TEXTURE_TOASTS): backgrounds of 160x32 for advancement, recipe, system and tutorial toasts at
             // y 0, 32, 64 and 96, the tutorial icons (20x20) from (176, 0); every legacy toast, mods' own included, draws from it

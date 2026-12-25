@@ -404,7 +404,7 @@ public final class Assets1122 implements GeneratedPack.Contributor {
                 var copy = out.get(path);
                 if (copy != null && !MOD_MODEL_COPIES.contains(path)) return;
                 JsonObject model = copy == null ? source.get() : JsonParser.parseString(new String(copy.get(), StandardCharsets.UTF_8)).getAsJsonObject();
-                if (ModelUv1122.contain(model)) {
+                if (ModelUv1122.contain(model) || cropTextureAlias(model)) {
                     byte[] bytes = GSON.toJson(model).getBytes(StandardCharsets.UTF_8);
                     out.put(path, () -> bytes);
                 }
@@ -2953,6 +2953,29 @@ public final class Assets1122 implements GeneratedPack.Contributor {
         }
         copy.addProperty("model", model);
         return copy;
+    }
+
+    /**
+     * 1.12 crop/cross models name their texture {@code all} (IC2's crop stick: parent {@code block/crop}, texture {@code all}),
+     * while 1.20.1's crop/cross templates read {@code #crop}/{@code #cross}; without the alias the model draws the missing texture.
+     */
+    private static boolean cropTextureAlias(JsonObject model) {
+        if (!model.has("parent") || !model.get("parent").isJsonPrimitive()) return false;
+        String parent = model.get("parent").getAsString().toLowerCase(java.util.Locale.ROOT);
+        String key;
+        if (parent.endsWith("/crop")) key = "crop";
+        else if (parent.endsWith("/cross")) key = "cross";
+        else return false;
+        if (!model.has("textures") || !model.get("textures").isJsonObject()) return false;
+        JsonObject textures = model.getAsJsonObject("textures");
+        if (textures.has(key)) return false;
+        for (String from : new String[] {"all", "texture", "particle", "side"}) {
+            if (textures.has(from) && textures.get(from).isJsonPrimitive()) {
+                textures.addProperty(key, textures.get(from).getAsString());
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String lowerRef(String ref) {

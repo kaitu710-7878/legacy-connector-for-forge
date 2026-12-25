@@ -110,6 +110,8 @@
     "EnderManTakeBlockHook1122Mixin",
     "ShovelItemHook1122Mixin",
     "BlockStateHardnessHook1122Mixin",
+    "BlockStateSolid1122Mixin",
+    "FarmlandMaintain1122Mixin",
     "ServerLevelRandomTickHook1122Mixin",
     "AttributeInstanceHook1122Mixin",
     "LivingEntityHook1122Mixin",
