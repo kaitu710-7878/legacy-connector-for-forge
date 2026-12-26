@@ -47,6 +47,17 @@ public class LanguageMap {
         return instance;
     }
 
+    /** Runtime-injected 1.12.2 translations (e.g. IC2's Localization writing directly to languageList), or null. */
+    public static String mcc$runtimeTranslation(String key) {
+        if (key == null) return null;
+        String direct = instance.languageList.get(key);
+        if (direct != null) return direct;
+        if (key.endsWith(".name") && key.length() > 5) {
+            return instance.languageList.get(key.substring(0, key.length() - 5));
+        }
+        return null;
+    }
+
     public static synchronized void replaceWith(Map<String, String> languageList) {
         instance.languageList.clear();
         instance.languageList.putAll(languageList);

@@ -32,16 +32,12 @@ public final class LegacyBossBarSheet {
         return out;
     }
 
-    /** Registers the sheet the first time anything binds it (render thread). */
+    /**
+     * In Minecraft 1.20.1, vanilla still ships {@code minecraft:textures/gui/bars.png} natively
+     * (the sheet was only split into GUI sprites in 1.20.2). Composing from 1.20.2+ sprites here
+     * would overwrite the vanilla boss bar sheet with a blank transparent texture, hiding all boss bar gauges.
+     */
     public static void ensure() {
-        if (done || !RenderSystem.isOnRenderThread()) return;
         done = true;
-        try {
-            NativeImage sheet = new NativeImage(NativeImage.Format.RGBA, 256, 256, true);
-            layout().forEach((sprite, y) -> LegacyToastSheet.put(sheet, sprite, 0, y));
-            Minecraft.getInstance().getTextureManager().register(LOCATION, new DynamicTexture(sheet));
-        } catch (RuntimeException e) {
-            LoggerFactory.getLogger("LegacyConnector/Gui").warn("Could not compose the legacy boss bar sheet: {}", e.toString());
-        }
     }
 }

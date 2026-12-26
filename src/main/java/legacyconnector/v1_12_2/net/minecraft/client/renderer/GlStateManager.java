@@ -375,11 +375,23 @@ public class GlStateManager {
 
     public static void glTexEnv(int target, int parameterName, FloatBuffer parameters) {
         if (dev.modding.legacyconnector.client.renderoracle.RenderTrace.on) dev.modding.legacyconnector.client.renderoracle.RenderTrace.op("GSM.glTexEnv", target, parameterName, parameters);
+        // GL_TEXTURE_ENV (0x2300 = 8960), GL_TEXTURE_ENV_COLOR (0x2201 = 8705): used by 1.12.2 RenderLivingBase.setBrightness overrides (e.g. SRP adaptation flash)
+        if (target == 8960 && parameterName == 8705 && parameters != null && parameters.remaining() >= 4) {
+            int pos = parameters.position();
+            dev.modding.legacyconnector.v1_7_10.client.RenderContext.beginTexEnvTint(
+                    parameters.get(pos), parameters.get(pos + 1), parameters.get(pos + 2), parameters.get(pos + 3));
+            return;
+        }
         GL11.glTexEnv(target, parameterName, parameters);
     }
 
     public static void glTexEnvi(int target, int parameterName, int parameter) {
         if (dev.modding.legacyconnector.client.renderoracle.RenderTrace.on) dev.modding.legacyconnector.client.renderoracle.RenderTrace.op("GSM.glTexEnvi", target, parameterName, parameter);
+        // GL_TEXTURE_ENV (8960), GL_TEXTURE_ENV_MODE (8704), GL_MODULATE (8448): RenderLivingBase.unsetBrightness restores modulate mode
+        if (target == 8960 && parameterName == 8704 && parameter == 8448) {
+            dev.modding.legacyconnector.v1_7_10.client.RenderContext.endTint();
+            return;
+        }
         GL11.glTexEnvi(target, parameterName, parameter);
     }
 

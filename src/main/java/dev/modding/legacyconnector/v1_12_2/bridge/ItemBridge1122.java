@@ -154,6 +154,25 @@ public final class ItemBridge1122 {
         return i != null ? i : v.values().iterator().next();
     }
 
+    /** Every distinct modern item a 1.12.2 item split into (e.g. golden_apple -> golden_apple + enchanted_golden_apple). */
+    public static synchronized java.util.List<net.minecraft.world.item.Item> allModern(Item item) {
+        if (item == null) return java.util.List.of();
+        java.util.LinkedHashSet<net.minecraft.world.item.Item> out = new java.util.LinkedHashSet<>();
+        Map<Integer, net.minecraft.world.item.Item> v = VARIANTS.get(item);
+        if (v != null) {
+            for (var m : v.values()) if (m != null) out.add(m);
+            return new java.util.ArrayList<>(out);
+        }
+        if (item.mcc$vanillaModern != null) {
+            out.add(item.mcc$vanillaModern);
+            for (int meta = 0; meta < 16; meta++) {
+                var variant = Vanilla1122.modernVariant(item, meta);
+                if (variant != null) out.add(variant);
+            }
+        }
+        return new java.util.ArrayList<>(out);
+    }
+
     /** ItemBlocks whose block is not registered yet (a mod that registers its items before its blocks), by block: registered once the block is. */
     private static final Map<Object, List<Item>> PENDING_BLOCK_ITEMS = new java.util.IdentityHashMap<>();
     private static boolean flushingPending;

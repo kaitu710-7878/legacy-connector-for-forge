@@ -77,9 +77,10 @@ public final class FixedFunctionPrograms {
             }
         }
         for (VertexFormat f : new VertexFormat[] {DefaultVertexFormat.NEW_ENTITY, DefaultVertexFormat.POSITION_TEX_COLOR, DefaultVertexFormat.POSITION_COLOR,
-                DefaultVertexFormat.BLOCK}) {
+                DefaultVertexFormat.BLOCK, DefaultVertexFormat.PARTICLE}) {
             compile(f, event.getResourceProvider());
         }
+        RenderSystem.recordRenderCall(dev.modding.legacyconnector.v1_7_10.client.LegacyParticleSheets::prewarm);
     }
 
     /** Whether {@code format} can be drawn by a program (it has a position). */

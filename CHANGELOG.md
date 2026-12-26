@@ -1,5 +1,95 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc15
+
+### English
+- Eliminated the one-time single-frame client freeze when first viewing or attacking legacy mobs that spawn particles after loading (e.g. SRP Beckon / Dispatcher): `LegacyParticleSheets` previously decoded and stitched 70+ vanilla particle PNGs synchronously on the first gameplay frame a legacy particle rendered; it now prewarms all legacy particle sheets during resource/shader reload (`FixedFunctionPrograms.register`), alongside precompiling the `DefaultVertexFormat.PARTICLE` fixed-function shader.
+
+### 日本語
+- ワールドロード後に初めて SRP のベコンやディスパッチャー等を視認・攻撃した際に 1 フレームだけ大きくフリーズする（F3 グラフで 1 メモリだけ真っ赤になる）不具合を修正：`LegacyParticleSheets` が初回のレガシーパーティクル描画フレーム上で 70 枚以上のバニラパーティクル PNG を同期読み込み・合成していた処理を、リソース／シェーダーロード時（`FixedFunctionPrograms.register`）に事前生成するよう変更し、あわせて `DefaultVertexFormat.PARTICLE` シェーダーも事前コンパイルするようにしました。
+
+## 1.0.0-rc14
+
+### English
+- Fixed JEI `TippedArrowRecipe` failing with `ResourceLocationException` when a 1.12.2 mod registers a `PotionType` whose `baseName` contains `:` (e.g. SRP's `srparasites:coth`): `PotionType.registerModern` now sanitizes `baseName` for modern `ResourceLocation` paths while registering `LegacyLang` aliases back to the original 1.12.2 potion keys.
+- Avoided recording `GlNotes.unemulated("glTexEnv")` on emulated `GL_TEXTURE_ENV_COLOR` / `GL_MODULATE` calls in `GlStateManager`, removing redundant degraded-log overhead during SRP entity rendering.
+
+### 日本語
+- `baseName` に `:` を含む 1.12.2 の `PotionType`（SRP の `srparasites:coth` 等）が原因で JEI の `TippedArrowRecipe` 登録時に `ResourceLocationException` が発生する不具合を修正：`PotionType.registerModern` で現代 `Potion` 用の名前を `ResourceLocation` パス安全な形式へ正規化しつつ、`LegacyLang.alias` で元の 1.12.2 翻訳キーへマッピングするようにしました。
+- `GlStateManager` でエミュレート済みの `GL_TEXTURE_ENV_COLOR` / `GL_MODULATE` 呼び出しが `GlNotes.unemulated("glTexEnv")` に重複記録されないよう修正し、SRP エンティティ描画時の無駄なオーバーヘッドを削減しました。
+
+## 1.0.0-rc13
+
+### English
+- Fixed boss bar gauges turning completely invisible (showing only the boss name, e.g. SRP's Stage IV Beckon): in Minecraft 1.20.1, vanilla still ships `minecraft:textures/gui/bars.png` natively (split into GUI sprites in 1.20.2), and `LegacyBossBarSheet.ensure()` was overwriting it with a blank transparent `DynamicTexture`. Made `LegacyBossBarSheet.ensure()` a no-op on 1.20.1.
+- Fixed 1.12.2 `BossInfoServer.removePlayer` failing to remove a player from the modern `ServerBossEvent` when a different `EntityPlayerMP` view instance was passed, and fixed `BossStatusBar` to resolve `BossHealthOverlay.events` via `SrgReflect.field` in SRG-obfuscated production environments.
+
+### 日本語
+- ボスバーの名前（「ステージ4ベコン」等）だけが表示されゲージが完全に消える不具合を修正：Minecraft 1.20.1 では `minecraft:textures/gui/bars.png` がバニラにそのまま存在する（1.20.2 でスプライト分割）にもかかわらず、`LegacyBossBarSheet.ensure()` が存在しない 1.20.2+ スプライトから空の透明 `DynamicTexture` を合成してバニラテクスチャを上書きしていたため、1.20.1 では no-op に修正しました。
+- 1.12.2 の `BossInfoServer.removePlayer` で別の `EntityPlayerMP` ビューインスタンスが渡された場合に現代の `ServerBossEvent` からプレイヤーが解除されない不具合を修正し、`BossStatusBar` でも `BossHealthOverlay.events` を `SrgReflect.field` 経由で本番 SRG 環境対応にしました。
+
+## 1.0.0-rc12
+
+### English
+- Fixed Scape and Run: Parasites (1.12.2) adaptation damage-flash colours always showing vanilla red: `GlStateManager.glTexEnv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, FloatBuffer)` now forwards custom non-red tint colours (such as SRP's adaptation stage flashes in `RenderLivingBase.setBrightness` overrides) to `RenderContext.beginTexEnvTint`, suppressing the modern red hurt overlay row (`OverlayTexture.WHITE_OVERLAY_V`) so the custom colour renders cleanly and resets on `GL_MODULATE` / `unsetBrightness` / frame end.
+- Fixed 1.12.2 `CooldownTracker` (used by SRP high-tier parasites' item-sealing ability) missing flattened modern item variants such as Enchanted Golden Apples (`Items.GOLDEN_APPLE` meta 1): `ItemBridge1122.allModern` now enumerates all modern items split from a legacy item, and `CooldownTracker.setCooldown` / `removeCooldown` / `getCooldown` operate across all of them.
+
+### 日本語
+- Scape and Run: Parasites (1.12.2) の適応能力持ちモブの被ダメージ色が常にバニラの赤色になる不具合を修正：`GlStateManager.glTexEnv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, FloatBuffer)` で赤以外のカスタム色（`RenderLivingBase.setBrightness` オーバーライドによる適応段階ごとの色等）を `RenderContext.beginTexEnvTint` へ渡し、現代側の赤ダメージオーバーレイ行を抑制してカスタム色を正しく描画・終了時にリセットするよう修正しました。
+- SRP 上位寄生虫のアイテム封印能力（`CooldownTracker`）でエンチャントされた金のリンゴ等が封印されない不具合を修正：`ItemBridge1122.allModern` で 1.12.2 の 1 アイテムから現代で分割された全アイテム（例：`golden_apple` と `enchanted_golden_apple`）を取得し、`CooldownTracker` の `setCooldown` / `removeCooldown` / `getCooldown` を全バリアントへ適用するよう修正しました。
+
+## 1.0.0-rc11
+
+### English
+- Fixed 1.12.2 vanilla AI goal exposure and replacement (including Epic Siege Mod's zombie attack/pillaring/digging, creeper breaching, skeleton ranged attack, and target acquisition):
+  - `NativeGoals1122` now resolves SRG-obfuscated field names (`f_26048_`, `f_26049_`, `f_26136_`, `f_26131_`, etc.) in production Forge 1.20.1 instead of only MCP names.
+  - Exposed additional modern vanilla goals (`ZombieAttackGoal`, `MeleeAttackGoal`, `SwellGoal`, `RangedBowAttackGoal`, `RangedAttackGoal`, `FloatGoal`, `RandomStrollGoal`) as their 1.12.2 counterparts (`EntityAIZombieAttack`, `EntityAIAttackMelee`, `EntityAICreeperSwell`, `EntityAIAttackRangedBow`, `EntityAIAttackRanged`, `EntityAISwimming`, `EntityAIWander`) so mod `ITaskModifier`s can replace them cleanly.
+  - Made `EntityLiving.tasks` and `EntityLiving.targetTasks` non-final so reflective replacement reliably updates the field and triggers `FieldSync` without stale JIT-cached final reads.
+
+### 日本語
+- Epic Siege Mod 等の 1.12.2 MOD によるバニラモブ AI の置換・追加（ゾンビの攻撃／ブロック設置・破壊、クリーパーの壁破壊、スケルトン遠距離射撃、ターゲット感知等）が本番環境で正しく機能しない不具合を修正：
+  - `NativeGoals1122` が本番 SRG 環境（`f_26048_` 等）のフィールド名を解決できるように修正しました。
+  - `ZombieAttackGoal`・`MeleeAttackGoal`・`SwellGoal`・`RangedBowAttackGoal`・`RangedAttackGoal`・`FloatGoal`・`RandomStrollGoal` を 1.12.2 の対応 AI タスククラスとして公開し、MOD 側の AI 置換処理（`ModifierZombieAttack`・`ModifierCreeperSwell` 等）が正しく適用されるようにしました。
+  - `EntityLiving.tasks` / `targetTasks` から `final` 修飾子を外し、リフレクションによる差し替え後に JIT キャッシュされた古い参照が残らないようにしました。
+
+## 1.0.0-rc10
+
+### English
+- Fixed IC2 (1.12.2) ore and block names showing raw keys (e.g. `ic2.resource.*`) in Jade and modern tooltips: `Locale.mcc$translationTable` now locates `ClientLanguage`'s storage map in SRG-obfuscated production environments (`f_118910_` / `Map` field lookup), and `LegacyLang.lookup` now consults 1.12.2 runtime-injected translation tables (`LanguageMap.languageList` and `I18n.i18nLocale`, including `.name`-stripped keys for IC2's `lang_ic2/*.properties`).
+- Fixed 1.12.2 mob AI task additions/replacements failing to activate on vanilla mobs when mods reflectively replace `EntityLiving.tasks` / `EntityLiving.targetTasks` (such as Epic Siege Mod's `EntityAITasksProxy` for pillaring, digging, griefing, etc.): `EntityLiving` now implements `ReflectionCompat.FieldSync` and reconciles/binds replaced `EntityAITasks` instances to the modern `GoalSelector` (`EntityAITasks.mcc$adoptReplacement`).
+- Fixed 1.12.2 mod potion tooltips (such as Scape and Run: Parasites debuff potions) showing raw internal keys: `PotionType.registerModern` now passes `baseName` to the modern `Potion` constructor, and `LegacyLang.lookup` resolves `item.minecraft.{potion,splash_potion,lingering_potion,tipped_arrow}.effect.*` keys against 1.12.2's `{potion,splash_potion,lingering_potion,tipped_arrow}.effect.*` entries.
+
+### 日本語
+- IC2 (1.12.2) の鉱石やブロック名が Jade やツールチップ上で内部キー（`ic2.~~` 等）のまま表示される不具合を修正：`Locale.mcc$translationTable` が本番 SRG 環境（`f_118910_` / `Map` フィールド探索）でも `ClientLanguage` の実テーブルを取得できるようにし、`LegacyLang.lookup` で 1.12.2 のランタイム注入翻訳テーブル（`LanguageMap.languageList` および `I18n.i18nLocale`、IC2 の `lang_ic2/*.properties` 向け `.name` 省略キーを含む）を参照するよう修正しました。
+- Epic Siege Mod 等の 1.12.2 MOD がリフレクションで `EntityLiving.tasks` / `targetTasks` を差し替えた（`EntityAITasksProxy` 等）場合に、ブロック設置・破壊などの追加／置換 AI が現代 1.20.1 のバニラモブで動作しない不具合を修正：`EntityLiving` に `ReflectionCompat.FieldSync` を実装し、差し替えられた `EntityAITasks` を現代の `GoalSelector` へ自動バインド・同期（`EntityAITasks.mcc$adoptReplacement`）するようにしました。
+- Scape and Run: Parasites 等の 1.12.2 MOD が追加したポーション（デバフポーション等）のツールチップ名が内部名称のまま表示される不具合を修正：`PotionType.registerModern` で現代 `Potion` へ `baseName` を引き継ぐようにし、`LegacyLang.lookup` で 1.20.1 の `item.minecraft.{potion,splash_potion,lingering_potion,tipped_arrow}.effect.*` キーを 1.12.2 形式の `{potion,splash_potion,lingering_potion,tipped_arrow}.effect.*` 翻訳へフォールバック解決するよう修正しました。
+
+## 1.0.0-rc9
+
+### English
+- Merged PR #16 (`400fee4`):
+  - Merged render-update ranges queued from netty/server threads into one mark per frame (`RenderGlobal` / `ClientEvents1710`), eliminating severe client freezes during packet bursts such as HBM biome sync.
+  - Flushed 1.7.10 run-time biome writes once per tick instead of once per column (`Chunk` / `EventBridge1710`).
+  - Cached `CraftingStations` class bytes and container verdicts to cut zip inflations during JEI builds.
+  - Cached `LegacyMods.hasFamily` answers per family.
+  - Scanned nested jars inside nested jarjars (`BundledLibraries`) so bundled MixinExtras stands down when ModernFix/FerriteCore wraps MixinExtras two levels deep.
+- Merged PR #17 (`3e25b9e`):
+  - Memoized `CrossOreDict.shared` per family and invalidated it on `register()`, reducing JEI reload stalls.
+  - Hoisted the `lvl()` world accessor in 1.7.10 `World.getBlock`, `getBlockMetadata`, `isAirBlock`, and `setBlock` to reduce per-block overhead during world generation.
+  - Added per-chunk 1.7.10 world generator timing logs under `-Dlegacyconnector.genTiming` (`WorldGenBridge`).
+
+### 日本語
+- PR #16 (`400fee4`) の取り込み：
+  - netty／サーバースレッドから要求されるレンダー更新範囲をフレームごとに 1 回へマージ（`RenderGlobal` / `ClientEvents1710`）し、HBM のバイオーム同期等のパケットバースト時のクライアントフリーズを解消しました。
+  - 1.7.10 の実行時バイオーム書き込みを列ごとではなく tick ごとに 1 回フラッシュするように変更しました（`Chunk` / `EventBridge1710`）。
+  - `CraftingStations` のクラスバイトおよびコンテナ判定結果をキャッシュし、JEI 構築時の zip 展開回数を大幅に削減しました。
+  - `LegacyMods.hasFamily` の判定結果をファミリーごとにキャッシュしました。
+  - 二重ネストされた jarjar 内の JAR もスキャン（`BundledLibraries`）し、ModernFix／FerriteCore 等と同梱 MixinExtras が競合しないよう調整しました。
+- PR #17 (`3e25b9e`) の取り込み：
+  - `CrossOreDict.shared` をファミリーごとにメモ化（`register()` 時に無効化）し、JEI リロード時の停止を軽減しました。
+  - 1.7.10 の `World.getBlock` / `getBlockMetadata` / `isAirBlock` / `setBlock` で `lvl()` の取得をホイストし、ワールド生成時のブロック読み書き負荷を軽減しました。
+  - `-Dlegacyconnector.genTiming` 指定時に 1.7.10 ワールドジェネレータのチャンクごと処理時間を計測・出力する機能を追加しました（`WorldGenBridge`）。
+
 ## 1.0.0-rc8
 
 ### English

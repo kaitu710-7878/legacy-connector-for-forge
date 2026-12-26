@@ -23,7 +23,7 @@ import dev.modding.legacyconnector.v1_12_2.bridge.EntityBridge1122;
  * equipment drop chances, leash). A host ticks the legacy task lists and updateAITasks as its server AI step; the vanilla move, look
  * and jump controls stand behind the legacy helpers unless a mod replaces them.
  */
-public abstract class EntityLiving extends EntityLivingBase {
+public abstract class EntityLiving extends EntityLivingBase implements dev.modding.legacyconnector.compat.jdk.ReflectionCompat.FieldSync {
     /** Where a creature type spawns (1.12's {@code EntityLiving.SpawnPlacementType}). */
     public enum SpawnPlacementType {
         ON_GROUND(null), IN_AIR(null), IN_WATER(null);
@@ -54,8 +54,8 @@ public abstract class EntityLiving extends EntityLivingBase {
     protected EntityMoveHelper moveHelper;
     protected EntityJumpHelper jumpHelper;
     protected PathNavigate navigator;
-    public final EntityAITasks tasks;
-    public final EntityAITasks targetTasks;
+    public EntityAITasks tasks;
+    public EntityAITasks targetTasks;
     protected EntitySenses senses;
     /** Phantom: the worn armor, feet first (redirected to {@link #mcc$get$inventoryArmor}); a snapshot, change armor through setItemStackToSlot. */
     @Deprecated
@@ -112,6 +112,21 @@ public abstract class EntityLiving extends EntityLivingBase {
 
     private Mob mcc$mob() {
         return mcc$entity instanceof Mob m ? m : null;
+    }
+
+    @Override
+    public void mcc$beforeFieldRead(java.lang.reflect.Field field) {
+    }
+
+    @Override
+    public void mcc$afterFieldWrite(java.lang.reflect.Field field) {
+        if (field.getDeclaringClass() != EntityLiving.class || mcc$entity == null || mcc$hosted()) return;
+        String name = field.getName();
+        if ("tasks".equals(name) && tasks != null) {
+            tasks.mcc$adoptReplacement(this, false);
+        } else if ("targetTasks".equals(name) && targetTasks != null) {
+            targetTasks.mcc$adoptReplacement(this, true);
+        }
     }
 
     protected void initEntityAI() {

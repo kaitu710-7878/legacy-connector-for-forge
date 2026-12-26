@@ -112,11 +112,37 @@ public class PotionType extends IForgeRegistryEntry.Impl<PotionType> {
                 effects.add(new net.minecraft.world.effect.MobEffectInstance(holder.value(), effect.getDuration(), effect.getAmplifier(),
                         effect.getIsAmbient(), effect.doesShowParticles()));
             }
-            var modern = new net.minecraft.world.item.alchemy.Potion(effects.toArray(new net.minecraft.world.effect.MobEffectInstance[0]));
+            var effectArray = effects.toArray(new net.minecraft.world.effect.MobEffectInstance[0]);
+            String modernBaseName = type.baseName == null ? null : sanitizePotionName(type.baseName);
+            var modern = modernBaseName != null
+                    ? new net.minecraft.world.item.alchemy.Potion(modernBaseName, effectArray)
+                    : new net.minecraft.world.item.alchemy.Potion(effectArray);
             dev.modding.legacyconnector.core.registry.LegacyRegistrar.register(registry, id, modern);
+            if (type.baseName != null && !type.baseName.equals(modernBaseName)) {
+                String orig = type.baseName;
+                for (String kind : new String[]{"potion.effect.", "splash_potion.effect.", "lingering_potion.effect.", "tipped_arrow.effect."}) {
+                    String legacyKey = kind + orig;
+                    dev.modding.legacyconnector.v1_7_10.bridge.LegacyLang.alias("item.minecraft." + kind + modernBaseName,
+                            () -> java.util.List.of(legacyKey));
+                }
+            }
         } catch (RuntimeException | LinkageError e) {
             org.slf4j.LoggerFactory.getLogger("LegacyConnector/Potions").warn("Potion type {} could not become a modern potion: {}", name, e.toString());
         }
+    }
+
+    /** Makes a 1.12.2 PotionType baseName safe for 1.20.1 ResourceLocation paths (e.g. JEI's TippedArrowRecipe). */
+    private static String sanitizePotionName(String name) {
+        StringBuilder sb = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = Character.toLowerCase(name.charAt(i));
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '_' || c == '-') {
+                sb.append(c);
+            } else {
+                sb.append('.');
+            }
+        }
+        return sb.toString();
     }
 
     protected static void registerPotionType(String name, PotionType type) {

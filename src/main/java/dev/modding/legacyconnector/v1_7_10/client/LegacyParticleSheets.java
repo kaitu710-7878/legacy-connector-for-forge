@@ -26,6 +26,19 @@ public final class LegacyParticleSheets {
 
     private LegacyParticleSheets() {}
 
+    /**
+     * Pre-composes the legacy particle sheets during resource/shader loading so the first legacy particle
+     * spawned in-world (e.g. SRP Beckon/Dispatcher particles) does not decode 70+ PNGs on a live gameplay frame.
+     */
+    public static void prewarm() {
+        if (!RenderSystem.isOnRenderThread()) return;
+        DONE.clear();
+        ensure("textures/particle/particles.png", LegacyParticleSheets::particles, PARTICLES);
+        ensure("textures/entity/explosion.png", LegacyParticleSheets::explosion, EXPLOSION);
+        ensure("textures/entity/sweep.png", LegacyParticleSheets::sweep, SWEEP);
+        ensure("textures/particle/footprint.png", LegacyParticleSheets::footprint, FOOTPRINT);
+    }
+
     /** The sheet for a legacy vanilla path, composed on first use; null when the path is not one of the sheets. */
     static ResourceLocation forPath(String path) {
         switch (path) {

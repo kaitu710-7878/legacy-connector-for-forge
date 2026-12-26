@@ -24,8 +24,8 @@ public class CooldownTracker {
         return new CooldownTracker(modern);
     }
 
-    private static net.minecraft.world.item.Item modernItem(Item item) {
-        return dev.modding.legacyconnector.v1_12_2.bridge.ItemBridge1122.modern(item, 0);
+    private static java.util.List<net.minecraft.world.item.Item> modernItems(Item item) {
+        return dev.modding.legacyconnector.v1_12_2.bridge.ItemBridge1122.allModern(item);
     }
 
     public boolean hasCooldown(Item itemIn) {
@@ -34,8 +34,12 @@ public class CooldownTracker {
 
     public float getCooldown(Item itemIn, float partialTicks) {
         if (modern != null) {
-            var m = modernItem(itemIn);
-            return m == null ? 0.0F : modern.getCooldownPercent(m, partialTicks);
+            float max = 0.0F;
+            for (var m : modernItems(itemIn)) {
+                float p = modern.getCooldownPercent(m, partialTicks);
+                if (p > max) max = p;
+            }
+            return max;
         }
         int[] c = cooldowns.get(itemIn);
         if (c == null) return 0.0F;
@@ -52,8 +56,7 @@ public class CooldownTracker {
 
     public void setCooldown(Item itemIn, int ticksIn) {
         if (modern != null) {
-            var m = modernItem(itemIn);
-            if (m != null) modern.addCooldown(m, ticksIn);
+            for (var m : modernItems(itemIn)) modern.addCooldown(m, ticksIn);
             return;
         }
         cooldowns.put(itemIn, new int[] {ticks, ticks + ticksIn});
@@ -62,8 +65,7 @@ public class CooldownTracker {
 
     public void removeCooldown(Item itemIn) {
         if (modern != null) {
-            var m = modernItem(itemIn);
-            if (m != null) modern.removeCooldown(m);
+            for (var m : modernItems(itemIn)) modern.removeCooldown(m);
             return;
         }
         cooldowns.remove(itemIn);

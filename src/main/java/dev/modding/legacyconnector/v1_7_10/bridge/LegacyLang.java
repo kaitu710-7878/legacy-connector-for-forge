@@ -72,6 +72,10 @@ public final class LegacyLang {
         if (key == null) return null;
         String registered = GeneratedTranslations.get("en_US", key);
         if (registered != null) return registered;
+        String injected1122 = lookup1122Runtime(key);
+        if (injected1122 != null) return injected1122;
+        String potion1122 = lookup1122PotionKey(lang, key);
+        if (potion1122 != null) return potion1122;
         String alias = aliased(lang, key);
         if (alias != null) return alias;
         String tag = OreDictBridge.tagTranslation(key);
@@ -87,5 +91,39 @@ public final class LegacyLang {
         if (modern != null && !modern.equals(key) && lang.has(modern)) return lang.getOrDefault(modern, key);
         String vanilla = dev.modding.legacyconnector.core.VanillaLangKeys.text(lang, key);
         return vanilla != null ? vanilla : FALLBACK_TEXT.get(key);
+    }
+
+    /** Runtime-injected 1.12.2 translations (e.g. IC2's lang_ic2/*.properties into LanguageMap.languageList or Locale.properties). */
+    private static String lookup1122Runtime(String key) {
+        String s = legacyconnector.v1_12_2.net.minecraft.util.text.translation.LanguageMap.mcc$runtimeTranslation(key);
+        if (s != null) return s;
+        var locale = legacyconnector.v1_12_2.net.minecraft.client.resources.I18n.i18nLocale;
+        if (locale != null) {
+            s = locale.mcc$fallbackTranslation(key);
+            if (s != null) return s;
+            if (key.endsWith(".name") && key.length() > 5) {
+                return locale.mcc$fallbackTranslation(key.substring(0, key.length() - 5));
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 1.20.1 potion items look up {@code item.minecraft.<kind>.effect.<name>}, whereas 1.12.2 mods (e.g. SRP) ship
+     * {@code <kind>.effect.<name>} in their lang files.
+     */
+    private static String lookup1122PotionKey(Language lang, String key) {
+        if (!key.startsWith("item.minecraft.")) return null;
+        String legacyKey = key.substring("item.minecraft.".length());
+        if (!(legacyKey.startsWith("potion.effect.")
+                || legacyKey.startsWith("splash_potion.effect.")
+                || legacyKey.startsWith("lingering_potion.effect.")
+                || legacyKey.startsWith("tipped_arrow.effect."))) {
+            return null;
+        }
+        if (lang != null && lang.has(legacyKey)) return lang.getOrDefault(legacyKey, key);
+        String injected = lookup1122Runtime(legacyKey);
+        if (injected != null) return injected;
+        return GeneratedTranslations.get("en_US", legacyKey);
     }
 }

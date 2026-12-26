@@ -24,6 +24,7 @@ public abstract class EntityCreature extends EntityLiving implements dev.modding
 
     @Override
     public void mcc$beforeFieldRead(java.lang.reflect.Field field) {
+        super.mcc$beforeFieldRead(field);
         if (field.getDeclaringClass() == EntityCreature.class && field.getName().equals("maximumHomeDistance")) {
             PathfinderMob mob = mcc$creature();
             if (mob != null) maximumHomeDistance = mob.getRestrictRadius();
@@ -32,6 +33,7 @@ public abstract class EntityCreature extends EntityLiving implements dev.modding
 
     @Override
     public void mcc$afterFieldWrite(java.lang.reflect.Field field) {
+        super.mcc$afterFieldWrite(field);
         if (field.getDeclaringClass() == EntityCreature.class && field.getName().equals("maximumHomeDistance")) {
             PathfinderMob mob = mcc$creature();
             if (mob != null) ((dev.modding.legacyconnector.mixin.MobRestrictionAccess) mob).legacyconnector$setRestrictRadius(maximumHomeDistance);

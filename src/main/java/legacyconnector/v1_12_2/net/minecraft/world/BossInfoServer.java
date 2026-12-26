@@ -89,11 +89,20 @@ public class BossInfoServer extends BossInfo {
     }
 
     public void addPlayer(EntityPlayerMP player) {
-        if (player != null && player.mcc$entity instanceof net.minecraft.server.level.ServerPlayer p && players.add(player)) mcc$modern.addPlayer(p);
+        if (player == null || !(player.mcc$entity instanceof net.minecraft.server.level.ServerPlayer p)) return;
+        players.removeIf(e -> e == player || e.mcc$entity == p);
+        players.add(player);
+        mcc$modern.addPlayer(p);
     }
 
     public void removePlayer(EntityPlayerMP player) {
-        if (player != null && players.remove(player) && player.mcc$entity instanceof net.minecraft.server.level.ServerPlayer p) mcc$modern.removePlayer(p);
+        if (player == null) return;
+        if (player.mcc$entity instanceof net.minecraft.server.level.ServerPlayer p) {
+            players.removeIf(e -> e == player || e.mcc$entity == p);
+            mcc$modern.removePlayer(p);
+        } else {
+            players.remove(player);
+        }
     }
 
     public void setVisible(boolean visible) {

@@ -117,11 +117,9 @@ public final class BossStatusBar {
         private static Map<UUID, LerpingBossEvent> events() {
             try {
                 if (events == null) {
-                    var f = BossHealthOverlay.class.getDeclaredField("events");
-                    f.setAccessible(true);
-                    events = f;
+                    events = dev.modding.legacyconnector.core.util.SrgReflect.field(BossHealthOverlay.class, "events");
                 }
-                return (Map<UUID, LerpingBossEvent>) events.get(overlay());
+                return events == null ? Map.of() : (Map<UUID, LerpingBossEvent>) events.get(overlay());
             } catch (ReflectiveOperationException | RuntimeException e) {
                 return Map.of();
             }

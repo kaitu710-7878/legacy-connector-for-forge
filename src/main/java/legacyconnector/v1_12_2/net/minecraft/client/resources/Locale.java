@@ -27,14 +27,31 @@ public class Locale {
         final Map<String, String> properties = new java.util.concurrent.ConcurrentHashMap<>();
     }
 
-    String mcc$fallbackTranslation(String key) { return mcc$fallback.properties.get(key); }
+    public String mcc$fallbackTranslation(String key) { return mcc$fallback.properties.get(key); }
 
     @SuppressWarnings("unchecked")
     public static Map<String, String> mcc$translationTable(Locale l) {
         var language = net.minecraft.locale.Language.getInstance();
         for (Class<?> c = language.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            java.lang.reflect.Field f = null;
+            for (String candidate : new String[]{"storage", "f_118910_"}) {
+                try {
+                    f = c.getDeclaredField(candidate);
+                    break;
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+            if (f == null) {
+                for (java.lang.reflect.Field declared : c.getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(declared.getModifiers())
+                            && Map.class.isAssignableFrom(declared.getType())) {
+                        f = declared;
+                        break;
+                    }
+                }
+            }
+            if (f == null) continue;
             try {
-                var f = c.getDeclaredField("storage");
                 f.setAccessible(true);
                 Object map = f.get(language);
                 if (map instanceof Map<?, ?> m) {

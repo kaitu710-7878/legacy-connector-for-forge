@@ -106,6 +106,54 @@ public class EntityAITasks {
         }
     }
 
+    /**
+     * Binds a reflectively replaced {@code EntityAITasks} (e.g. Epic Siege Mod's {@code EntityAITasksProxy}) to the
+     * vanilla mob's modern goal selector and reconciles any tasks copied, replaced, or added before assignment.
+     */
+    public final void mcc$adoptReplacement(legacyconnector.v1_12_2.net.minecraft.entity.EntityLiving owner, boolean targets) {
+        if (owner == null || !(owner.mcc$entity instanceof net.minecraft.world.entity.Mob)) return;
+        if (this.mcc$goalOwner != null) return;
+        mcc$bindGoals(owner, targets);
+        mcc$exposed = true;
+        var selector = mcc$selector();
+        if (selector == null) return;
+        java.util.Set<net.minecraft.world.entity.ai.goal.Goal> kept = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.List<net.minecraft.world.entity.ai.goal.WrappedGoal> existing = new java.util.ArrayList<>(selector.getAvailableGoals());
+        for (EntityAITaskEntry entry : mcc$entries) {
+            if (entry == null || entry.action == null) continue;
+            if (entry.action instanceof dev.modding.legacyconnector.v1_12_2.entity.NativeGoals1122.NativeTask nt) {
+                entry.mcc$native = nt.goal();
+                kept.add(nt.goal());
+                continue;
+            }
+            net.minecraft.world.entity.ai.goal.Goal matched = null;
+            for (var wg : existing) {
+                var g = wg.getGoal();
+                if (g instanceof dev.modding.legacyconnector.v1_12_2.entity.NativeGoals1122.Switch s && s.view() == entry.action) {
+                    matched = g;
+                    entry.mcc$native = g;
+                    break;
+                }
+                if (g instanceof dev.modding.legacyconnector.v1_12_2.entity.LegacyGoal1122 lg && lg.task() == entry.action) {
+                    matched = g;
+                    entry.mcc$goal = lg;
+                    break;
+                }
+            }
+            if (matched != null) {
+                kept.add(matched);
+            } else {
+                entry.mcc$goal = new dev.modding.legacyconnector.v1_12_2.entity.LegacyGoal1122(entry.action, targets);
+                kept.add(entry.mcc$goal);
+                selector.addGoal(entry.priority, entry.mcc$goal);
+            }
+        }
+        for (var wg : existing) {
+            var g = wg.getGoal();
+            if (!kept.contains(g)) selector.removeGoal(g);
+        }
+    }
+
     private net.minecraft.world.entity.ai.goal.GoalSelector mcc$selector() {
         var m = mcc$goalOwner;
         if (m == null) return null;

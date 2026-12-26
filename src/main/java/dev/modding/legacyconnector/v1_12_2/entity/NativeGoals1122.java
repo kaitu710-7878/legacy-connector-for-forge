@@ -42,23 +42,37 @@ public final class NativeGoals1122 {
     public record Exposed(int priority, EntityAIBase action, Goal goal) {
     }
 
-    private static final Field AVOID_CLASS = field(AvoidEntityGoal.class, "avoidClass");
-    private static final Field AVOID_DIST = field(AvoidEntityGoal.class, "maxDist");
-    private static final Field AVOID_WALK = field(AvoidEntityGoal.class, "walkSpeedModifier");
-    private static final Field AVOID_SPRINT = field(AvoidEntityGoal.class, "sprintSpeedModifier");
-    private static final Field TARGET_TYPE = field(NearestAttackableTargetGoal.class, "targetType");
-    private static final Field TARGET_INTERVAL = field(NearestAttackableTargetGoal.class, "randomInterval");
-    private static final Field MUST_SEE = field(TargetGoal.class, "mustSee");
-    private static final Field MUST_REACH = field(TargetGoal.class, "mustReach");
+    private static final Field AVOID_CLASS = field(AvoidEntityGoal.class, "avoidClass", "f_25020_");
+    private static final Field AVOID_DIST = field(AvoidEntityGoal.class, "maxDist", "f_25017_");
+    private static final Field AVOID_WALK = field(AvoidEntityGoal.class, "walkSpeedModifier", "f_25023_");
+    private static final Field AVOID_SPRINT = field(AvoidEntityGoal.class, "sprintSpeedModifier", "f_25024_");
+    private static final Field TARGET_TYPE = field(NearestAttackableTargetGoal.class, "targetType", "f_26048_");
+    private static final Field TARGET_INTERVAL = field(NearestAttackableTargetGoal.class, "randomInterval", "f_26049_");
+    private static final Field MUST_SEE = field(TargetGoal.class, "mustSee", "f_26136_");
+    private static final Field MUST_REACH = field(TargetGoal.class, "mustReach", "f_26131_");
+    private static final Field MELEE_SPEED = field(net.minecraft.world.entity.ai.goal.MeleeAttackGoal.class, "speedModifier", "f_25541_");
+    private static final Field MELEE_FOLLOW = field(net.minecraft.world.entity.ai.goal.MeleeAttackGoal.class, "followingTargetEvenIfNotSeen", "f_25542_");
+    private static final Field BOW_SPEED = field(net.minecraft.world.entity.ai.goal.RangedBowAttackGoal.class, "speedModifier", "f_25783_");
+    private static final Field BOW_INTERVAL = field(net.minecraft.world.entity.ai.goal.RangedBowAttackGoal.class, "attackIntervalMin", "f_25784_");
+    private static final Field BOW_RADIUS_SQR = field(net.minecraft.world.entity.ai.goal.RangedBowAttackGoal.class, "attackRadiusSqr", "f_25785_");
+    private static final Field RANGED_SPEED = field(net.minecraft.world.entity.ai.goal.RangedAttackGoal.class, "speedModifier", "f_25761_");
+    private static final Field RANGED_MIN = field(net.minecraft.world.entity.ai.goal.RangedAttackGoal.class, "attackIntervalMin", "f_25763_");
+    private static final Field RANGED_MAX = field(net.minecraft.world.entity.ai.goal.RangedAttackGoal.class, "attackIntervalMax", "f_25764_");
+    private static final Field RANGED_RADIUS = field(net.minecraft.world.entity.ai.goal.RangedAttackGoal.class, "attackRadius", "f_25765_");
+    private static final Field STROLL_SPEED = field(net.minecraft.world.entity.ai.goal.RandomStrollGoal.class, "speedModifier", "f_25729_");
+    private static final Field STROLL_INTERVAL = field(net.minecraft.world.entity.ai.goal.RandomStrollGoal.class, "interval", "f_25730_");
 
-    private static Field field(Class<?> owner, String name) {
-        try {
-            Field f = owner.getDeclaredField(name);
-            f.setAccessible(true);
-            return f;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return null;
+    private static Field field(Class<?> owner, String... names) {
+        for (String name : names) {
+            try {
+                Field f = owner.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                // try next candidate (MCP vs SRG)
+            }
         }
+        return null;
     }
 
     public static List<Exposed> expose(EntityLiving owner, GoalSelector selector, boolean targets) {
@@ -91,7 +105,52 @@ public final class NativeGoals1122 {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Switch switchFor(EntityLiving owner, Goal goal, boolean targets) throws ReflectiveOperationException {
+        if (goal instanceof net.minecraft.world.entity.ai.goal.FloatGoal) {
+            var view = new legacyconnector.v1_12_2.net.minecraft.entity.ai.EntityAISwimming(owner);
+            return new Switch(goal, view, Boolean.FALSE, () -> Boolean.FALSE, targets);
+        }
+        if (goal instanceof net.minecraft.world.entity.ai.goal.SwellGoal
+                && owner instanceof legacyconnector.v1_12_2.net.minecraft.entity.monster.EntityCreeper creeper) {
+            var view = new legacyconnector.v1_12_2.net.minecraft.entity.ai.EntityAICreeperSwell(creeper);
+            return new Switch(goal, view, Boolean.FALSE, () -> Boolean.FALSE, targets);
+        }
+        if (goal instanceof net.minecraft.world.entity.ai.goal.RangedBowAttackGoal<?>
+                && owner instanceof legacyconnector.v1_12_2.net.minecraft.entity.monster.EntityMob mob) {
+            double speed = BOW_SPEED != null ? BOW_SPEED.getDouble(goal) : 1.0D;
+            int interval = BOW_INTERVAL != null ? BOW_INTERVAL.getInt(goal) : 20;
+            float radius = BOW_RADIUS_SQR != null ? (float) Math.sqrt(Math.max(0.0F, BOW_RADIUS_SQR.getFloat(goal))) : 15.0F;
+            var view = new legacyconnector.v1_12_2.net.minecraft.entity.ai.EntityAIAttackRangedBow(mob, speed, interval, radius);
+            return new Switch(goal, view, Boolean.FALSE, () -> Boolean.FALSE, targets);
+        }
+        if (goal instanceof net.minecraft.world.entity.ai.goal.RangedAttackGoal
+                && owner instanceof legacyconnector.v1_12_2.net.minecraft.entity.IRangedAttackMob ranged) {
+            double speed = RANGED_SPEED != null ? RANGED_SPEED.getDouble(goal) : 1.0D;
+            int minT = RANGED_MIN != null ? RANGED_MIN.getInt(goal) : 20;
+            int maxT = RANGED_MAX != null ? RANGED_MAX.getInt(goal) : minT;
+            float radius = RANGED_RADIUS != null ? RANGED_RADIUS.getFloat(goal) : 15.0F;
+            var view = new legacyconnector.v1_12_2.net.minecraft.entity.ai.EntityAIAttackRanged(ranged, speed, minT, maxT, radius);
+            return new Switch(goal, view, Boolean.FALSE, () -> Boolean.FALSE, targets);
+        }
         if (!(owner instanceof EntityCreature creature)) return null;
+        if (goal instanceof net.minecraft.world.entity.ai.goal.ZombieAttackGoal
+                && owner instanceof legacyconnector.v1_12_2.net.minecraft.entity.monster.EntityZombie zombie) {
+            double speed = MELEE_SPEED != null ? MELEE_SPEED.getDouble(goal) : 1.0D;
+            boolean longMem = MELEE_FOLLOW != null && MELEE_FOLLOW.getBoolean(goal);
+            var view = new legacyconnector.v1_12_2.net.minecraft.entity.ai.EntityAIZombieAttack(zombie, speed, longMem);
+            return new Switch(goal, view, Boolean.FALSE, () -> Boolean.FALSE, targets);
+        }
+        if (goal instanceof net.minecraft.world.entity.ai.goal.MeleeAttackGoal) {
+            double speed = MELEE_SPEED != null ? MELEE_SPEED.getDouble(goal) : 1.0D;
+            boolean longMem = MELEE_FOLLOW != null && MELEE_FOLLOW.getBoolean(goal);
+            var view = new legacyconnector.v1_12_2.net.minecraft.entity.ai.EntityAIAttackMelee(creature, speed, longMem);
+            return new Switch(goal, view, Boolean.FALSE, () -> Boolean.FALSE, targets);
+        }
+        if (goal instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal) {
+            double speed = STROLL_SPEED != null ? STROLL_SPEED.getDouble(goal) : 1.0D;
+            int interval = STROLL_INTERVAL != null ? STROLL_INTERVAL.getInt(goal) : 120;
+            var view = new legacyconnector.v1_12_2.net.minecraft.entity.ai.EntityAIWander(creature, speed, interval);
+            return new Switch(goal, view, Boolean.FALSE, () -> Boolean.FALSE, targets);
+        }
         if (goal instanceof AvoidEntityGoal<?> avoid && AVOID_CLASS != null && AVOID_DIST != null && AVOID_WALK != null && AVOID_SPRINT != null) {
             Class<?> legacy = legacyOf((Class<?>) AVOID_CLASS.get(avoid));
             if (legacy == null) return null;

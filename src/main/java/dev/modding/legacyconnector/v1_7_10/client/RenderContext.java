@@ -515,6 +515,7 @@ public final class RenderContext {
 
     public static void end() {
         State s = st();
+        s.tintOverlay = -1;
         Frame f = s.frames.pop();
         f.order.end();
         GuiMatrices guiMatrices = f.isolated ? s.guiMatrices.pop() : null;
@@ -914,15 +915,36 @@ public final class RenderContext {
 
     /**
      * Lays the ARGB colour of a living renderer's {@code getColorMultiplier} over what is drawn until {@link #endTint}; false (nothing to end) when the
-     * colour has no alpha. A hurt model keeps its red, which the overlay texture cannot mix with white.
+     * colour has no alpha. A custom coloured tint suppresses the vanilla red hurt overlay row so mod hurt colours (e.g. SRP adaptation tints) show cleanly.
      */
     public static boolean beginTint(int argb) {
         var tint = dev.modding.legacyconnector.core.client.LivingTint.of(argb);
         if (tint == null) return false;
-        int row = overlay() >> 16;
+        int row = tint.coloured() ? OverlayTexture.WHITE_OVERLAY_V : (overlay() >> 16);
         st().tintOverlay = OverlayTexture.pack(tint.white(), row);
         if (tint.coloured()) color(tint.r(), tint.g(), tint.b(), 1.0F);
         return true;
+    }
+
+    /**
+     * Emulates 1.12.2 {@code RenderLivingBase.setBrightness}'s {@code GL_TEXTURE_ENV_COLOR} override (e.g. Scape and Run: Parasites'
+     * adaptation damage-flash colours). Standard vanilla red hurt tint keeps the modern red overlay; custom colours suppress the red
+     * overlay row and apply the requested colour tint.
+     */
+    public static void beginTexEnvTint(float r, float g, float b, float a) {
+        if (frames().isEmpty()) return;
+        float ca = Math.max(0.0F, Math.min(1.0F, a));
+        if (ca <= 0.001F) return;
+        float cr = Math.max(0.0F, Math.min(1.0F, r));
+        float cg = Math.max(0.0F, Math.min(1.0F, g));
+        float cb = Math.max(0.0F, Math.min(1.0F, b));
+        // Standard vanilla hurt flash (1, 0, 0, 0.3): keep the modern red overlay already set by LegacyEntityRenderer1122.
+        if (cr >= 0.9F && cg <= 0.1F && cb <= 0.1F) return;
+        int argb = (Math.round(ca * 255.0F) << 24)
+                | (Math.round(cr * 255.0F) << 16)
+                | (Math.round(cg * 255.0F) << 8)
+                | Math.round(cb * 255.0F);
+        beginTint(argb);
     }
 
     public static void endTint() {
