@@ -53,21 +53,38 @@ public final class SrgNames {
 
     /** The MCP name of SRG field id {@code name} when {@code owner} is (or extends) a legacy game class, else null. */
     public static String field(Class<?> owner, String name) {
-        if (!name.startsWith("field_")) return null;
+        if (name == null || !name.startsWith("field_")) return null;
         Tables t = tables(owner);
         return t == null ? null : t.fields.get(name);
     }
 
     /** The MCP name of SRG method id {@code name} when {@code owner} is (or extends) a legacy game class, else null. */
     public static String method(Class<?> owner, String name) {
-        if (!name.startsWith("func_")) return null;
+        if (name == null || !name.startsWith("func_")) return null;
         Tables t = tables(owner);
+        return t == null ? null : t.methods.get(name);
+    }
+
+    /** The MCP name of SRG field id {@code name} for a legacy version family ({@code "1.7.10"} or {@code "1.12.2"}), else null. */
+    public static String fieldForVersion(String version, String name) {
+        if (name == null || !name.startsWith("field_")) return null;
+        Tables t = tablesForVersion(version);
+        return t == null ? null : t.fields.get(name);
+    }
+
+    /** The MCP name of SRG method id {@code name} for a legacy version family ({@code "1.7.10"} or {@code "1.12.2"}), else null. */
+    public static String methodForVersion(String version, String name) {
+        if (name == null || !name.startsWith("func_")) return null;
+        Tables t = tablesForVersion(version);
         return t == null ? null : t.methods.get(name);
     }
 
     private static Tables tables(Class<?> owner) {
         if (owner == null) return null;
-        String version = VERSION.get(owner);
+        return tablesForVersion(VERSION.get(owner));
+    }
+
+    private static Tables tablesForVersion(String version) {
         if (V1710.equals(version)) {
             Tables t = v1710;
             if (t == null) v1710 = t = load(V1710, true);

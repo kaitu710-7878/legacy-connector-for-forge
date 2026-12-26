@@ -20,7 +20,8 @@ import net.minecraft.world.entity.Mob;
  * 1.7.10 EntityLiving: AI (task lists or the old updateEntityActionState AI), helpers, drops and the mob state the
  * host keeps (target, name tag, persistence, equipment drop chances, leash).
  */
-public abstract class EntityLiving extends EntityLivingBase {
+public abstract class EntityLiving extends EntityLivingBase
+        implements dev.modding.legacyconnector.compat.jdk.ReflectionCompat.FieldSync {
     /** The inventory slot (1 boots .. 4 helmet) an item wears in; 0 when it is not armor. */
     public static int getArmorPosition(legacyconnector.v1_7_10.net.minecraft.item.ItemStack stack) {
         if (stack != null && stack.getItem() instanceof legacyconnector.v1_7_10.net.minecraft.item.ItemArmor armor) {
@@ -43,8 +44,8 @@ public abstract class EntityLiving extends EntityLivingBase {
     protected PathNavigate navigator;
     /** 1.5.2: chance per armour slot to pick up dropped loot (mods read and write it). */
     public float[] pickUpLootProability = new float[] {0.085F, 0.085F, 0.085F, 0.085F, 0.085F};
-    public final EntityAITasks tasks;
-    public final EntityAITasks targetTasks;
+    public EntityAITasks tasks;
+    public EntityAITasks targetTasks;
     protected EntitySenses senses;
     protected float[] equipmentDropChances = new float[5];
     protected float defaultPitch;
@@ -67,6 +68,12 @@ public abstract class EntityLiving extends EntityLivingBase {
         super(modern);
         this.tasks = new EntityAITasks();
         this.targetTasks = new EntityAITasks();
+        this.lookHelper = new EntityLookHelper(this);
+        this.moveHelper = new EntityMoveHelper(this);
+        this.jumpHelper = new EntityJumpHelper(this);
+        this.senses = new EntitySenses(this);
+        this.navigator = new PathNavigate(this, mcc$get$worldObj(this));
+        Arrays.fill(equipmentDropChances, 0.085F);
         // tasks mods add to a modern mob (vanilla's, or another mod's) run as its goals
         // a vanilla mob on 1.7.10's old AI (zombie pigmen, spiders, endermen...: isAIEnabled false) never ran the task lists, so tasks a mod adds to it are no-ops there
         // (Witchery adds a "target Elle" goal to every EntityZombie, which includes the pigman, and 1.7.10 pigmen ignored it); only vanilla types are skipped, other mods' mobs keep their goals
@@ -74,6 +81,23 @@ public abstract class EntityLiving extends EntityLivingBase {
         if (!oldAi && modern instanceof dev.modding.legacyconnector.mixin.MobGoalsAccess goals) {
             this.tasks.mcc$host(goals.legacyconnector$goals(), false);
             this.targetTasks.mcc$host(goals.legacyconnector$targets(), true);
+        }
+    }
+
+    @Override
+    public void mcc$beforeFieldRead(java.lang.reflect.Field field) {
+    }
+
+    @Override
+    public void mcc$afterFieldWrite(java.lang.reflect.Field field) {
+        if (field == null || mcc$hosted() || !(mcc$entity instanceof dev.modding.legacyconnector.mixin.MobGoalsAccess goals)) return;
+        String name = field.getName();
+        boolean oldAi = !isAIEnabled() && "minecraft".equals(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(mcc$entity.getType()).getNamespace());
+        if (oldAi) return;
+        if ("tasks".equals(name) || "field_70714_bg".equals(name)) {
+            if (this.tasks != null) this.tasks.mcc$adoptReplacement(goals.legacyconnector$goals(), false);
+        } else if ("targetTasks".equals(name) || "field_70715_bh".equals(name)) {
+            if (this.targetTasks != null) this.targetTasks.mcc$adoptReplacement(goals.legacyconnector$targets(), true);
         }
     }
 

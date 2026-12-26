@@ -70,10 +70,15 @@ public final class CapabilityRules implements LegacyCapabilities {
             var item = event.getObject().getItem();
             if (item instanceof dev.modding.legacyconnector.v1_7_10.adapter.LegacyItemHolder) {
                 dev.modding.legacyconnector.v1_7_10.bridge.EnergyBridge.onAttachItemCapabilities(event);
-                dev.modding.legacyconnector.v1_7_10.bridge.ForeignEnergy1710.onAttachItemCapabilities(event);
-            } else if (item != net.minecraft.world.item.Items.GLASS_BOTTLE && item != net.minecraft.world.item.Items.POTION
-                    && item != net.minecraft.world.item.Items.SPLASH_POTION) return;
-            dev.modding.legacyconnector.v1_7_10.bridge.FluidBridge.onAttachItemCapabilities(event);
+                dev.modding.legacyconnector.v1_7_10.bridge.FluidBridge.onAttachItemCapabilities(event);
+            } else if (item == net.minecraft.world.item.Items.GLASS_BOTTLE
+                    || item == net.minecraft.world.item.Items.POTION
+                    || item == net.minecraft.world.item.Items.SPLASH_POTION) {
+                dev.modding.legacyconnector.v1_7_10.bridge.FluidBridge.onAttachItemCapabilities(event);
+            } else if (dev.modding.legacyconnector.v1_12_2.bridge.ItemBridge1122.legacyOf(item) != null) {
+                dev.modding.legacyconnector.v1_12_2.bridge.ItemCapabilities1122.onAttachItemCapabilities(event);
+                dev.modding.legacyconnector.v1_12_2.bridge.EnergyBridge1122.onAttachItemCapabilities(event);
+            }
         });
     }
 
@@ -118,9 +123,13 @@ public final class CapabilityRules implements LegacyCapabilities {
                 Object tile = Convert.tileOf(be).orElse(null);
                 if (tile == null) return LazyOptional.empty();
                 for (Rule<?> r : list) {
-                    if (!r.matches(tile)) continue;
-                    T result = ((TileAdapter<T>) r.adapter).adapt(tile, side, be);
-                    if (result != null) return LazyOptional.of(() -> result);
+                    try {
+                        if (!r.matches(tile)) continue;
+                        T result = ((TileAdapter<T>) r.adapter).adapt(tile, side, be);
+                        if (result != null) return LazyOptional.of(() -> result);
+                    } catch (RuntimeException | LinkageError ignored) {
+                        // a broken capability implementation on a legacy tile must not crash adjacent pipes/hoppers
+                    }
                 }
                 return LazyOptional.empty();
             }

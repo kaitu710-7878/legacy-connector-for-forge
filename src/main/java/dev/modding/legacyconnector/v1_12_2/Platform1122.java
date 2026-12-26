@@ -425,6 +425,7 @@ public final class Platform1122 implements LegacyPlatform {
             LOG.error("Could not populate the vanilla sound registry", t);
         }
         dev.modding.legacyconnector.v1_12_2.bridge.Vanilla1122.ensureLoaded();
+        dev.modding.legacyconnector.v1_12_2.entity.Hosts1122.registerFallbacks();
         dev.modding.legacyconnector.compat.groovyscript.GroovyScript1122Compat.prepareLegacyDecompiler();
         dev.modding.legacyconnector.compat.Compat1122.beforePreInit();
         legacyconnector.v1_12_2.net.minecraftforge.fluids.capability.CapabilityFluidHandler.register();

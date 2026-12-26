@@ -64,13 +64,13 @@ public class ModernCapabilityTile extends TileEntity implements IEnergyHandler, 
     @Override
     public int receiveEnergy(ForgeDirection from, int maxReceive, boolean simulate) {
         IEnergyStorage e = energy(from);
-        return e != null && e.canReceive() ? e.receiveEnergy(maxReceive, simulate) : 0;
+        return e != null && maxReceive > 0 && e.canReceive() ? e.receiveEnergy(maxReceive, simulate) : 0;
     }
 
     @Override
     public int extractEnergy(ForgeDirection from, int maxExtract, boolean simulate) {
         IEnergyStorage e = energy(from);
-        return e != null && e.canExtract() ? e.extractEnergy(maxExtract, simulate) : 0;
+        return e != null && maxExtract > 0 && e.canExtract() ? e.extractEnergy(maxExtract, simulate) : 0;
     }
 
     @Override

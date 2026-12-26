@@ -24,6 +24,15 @@ public class ObfuscationReflectionHelper {
     }
 
     public static String[] remapFieldNames(String className, String... names) {
-        return names;
+        if (names == null || names.length == 0) return names;
+        String[] out = null;
+        for (int i = 0; i < names.length; i++) {
+            String mcp = dev.modding.legacyconnector.compat.jdk.SrgNames.fieldForVersion("1.7.10", names[i]);
+            if (mcp != null) {
+                if (out == null) out = names.clone();
+                out[i] = mcp;
+            }
+        }
+        return out == null ? names : out;
     }
 }

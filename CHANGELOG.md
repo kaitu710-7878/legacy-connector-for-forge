@@ -1,5 +1,41 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc16
+
+### English
+- Broad cross-version compatibility refactoring for 1.7.10 and 1.12.2 mods on Forge 1.20.1:
+  - **Capabilities, Inventories & Energy Interop (RF/FE only):**
+    - Wired 1.12.2 item capabilities (`ItemCapabilities1122` and `EnergyBridge1122`) into `CapabilityRules`, fixing `ItemCapabilities1122` fluid-item detection (`FLUID_HANDLER_ITEM_CAPABILITY`) and clamping item energy transfer amounts across both 1.7.10 and 1.12.2.
+    - Removed `Legacy1122BlockEntity`'s direct `getCapability` short-circuit that previously bypassed addon capability rules and prevented 1.12.2 CoFH RF (`IEnergyReceiver`/`IEnergyProvider`) tiles from exposing `ForgeCapabilities.ENERGY`.
+    - Added `SidedInvWrapper` / `InvWrapper` fallbacks in `BuiltinAdapters.items1122` (with null-safe `getSlotsForFace`) so 1.12.2 tiles implementing `ISidedInventory` or `IInventory` directly on `TileEntity` work with modern hoppers and pipes.
+    - Restricted built-in `ForgeCapabilities.ENERGY` (FE) interop strictly to Redstone Flux (RF) and 1.12.2 Forge Energy, removing the built-in IC2 EU / BuildCraft MJ bridge (`ForeignEnergy1710`) so proprietary energy systems remain the responsibility of dedicated addons via `LegacyCapabilities`.
+    - Removed `ModernEnergy1122`'s static `BlockEntityType` capability cache so stateful modern machines are probed dynamically, implemented CoFH RF interfaces on `TileViews1122.ItemsTile` and `InventoryView`, and prevented 1.7.10 sideless RF probes from passing `ForgeDirection.UNKNOWN` (`ordinal 6`) to 6-element side arrays.
+  - **SRG Reflection, Lifecycle & 1.20.1 Schemas:**
+    - Migrated remaining vanilla reflection in `LegacyShadows`, `LegacyHorizon` (now also covering 1.12.2 mod dimensions), `ProblemsClient`, `EntityAIEatGrass` (1.7.10 & 1.12.2), and `NativeGoals1122` to `SrgReflect` for production SRG environments.
+    - Fixed 1.12.2 `ReflectionHelper.findMethod` and `ObfuscationReflectionHelper` (`findMethod`, `remapFieldNames`, `remapMethodName`, and static phantom field reads) to resolve SRG names (`func_*`, `field_*`) to MCP shim names at runtime, and implemented `remapFieldNames` in 1.7.10 `ObfuscationReflectionHelper`.
+    - Updated `AdvancementConverter1122` from 1.21 schemas to authentic Minecraft 1.20.1 advancement JSON (`biome`, `any_of` expansion for multi-structure `structure` predicates, top-level `durability` and `enchantments`).
+    - Hardened `LegacyLifecycle.onRegister` to compute the true final Forge registry dynamically, skip unfreezing when no legacy mods are present, and guarantee re-freezing inside `try/finally`; wired `FaintCutout.register`, `LegacyLevelRandom.install`, and `Hosts1122.registerFallbacks`; tightened `mods.toml` version ranges to Minecraft `1.20.1` (`[1.20.1,1.20.2)` / Forge `[47,48)`).
+  - **World Generation & 1.7.10 Entity/AI Parity:**
+    - Updated 1.7.10 `WorldGenBridge` and `DeepLayer1710` to wrap the live `ServerLevel` while routing off-thread chunk access through `World.mcc$enterRegion` and `LegacyFeatureGuard` (matching 1.12.2), preventing 1.7.10 mods from caching dead `WorldGenRegion` wrappers.
+    - Initialized `lookHelper`, `moveHelper`, `jumpHelper`, `senses`, and `navigator` on 1.7.10 vanilla mob views (`EntityLiving(LivingEntity)`), enabled reflective `tasks`/`targetTasks` replacement via `FieldSync`, and upgraded 1.7.10 `EntityAITasks` with lazy native goal exposure, `GoalSelector` removal sync, and per-task exception isolation.
+
+### 日本語
+- Minecraft 1.20.1 (Forge) 上で動作可能な 1.7.10 および 1.12.2 MOD を増やすための包括的リファクタリングを実施：
+  - **キャパビリティ・インベントリ・エネルギー連携（RF/FE 互換のみ）:**
+    - 未接続だった 1.12.2 アイテムキャパビリティ（`ItemCapabilities1122`・`EnergyBridge1122`）を `CapabilityRules` に接続し、`FLUID_HANDLER_ITEM_CAPABILITY` 流体容器アイテムの認識修正および 1.7.10／1.12.2 双方向のエネルギー転送量クランプを徹底しました。
+    - `Legacy1122BlockEntity` の `getCapability` 直書きオーバーライド（アドオンルールや 1.12.2 CoFH RF タイルの `ForgeCapabilities.ENERGY` 公開を阻害していた問題）を撤去し、`CapabilityRules` へ一元化しました。
+    - `TileEntityLockable` を継承せず `TileEntity` に直接 `ISidedInventory` / `IInventory` を実装する 1.12.2 機械類が現代のホッパーやパイプと連携できるよう `BuiltinAdapters.items1122` に `SidedInvWrapper` / `InvWrapper` フォールバック（`getSlotsForFace` の `null` 安全化を含む）を追加しました。
+    - 本体のビルトイン `ForgeCapabilities.ENERGY`（FE）互換を Redstone Flux（RF）および 1.12.2 Forge Energy のみに限定し、固有エネルギーである IC2 EU / BuildCraft MJ の自動変換（`ForeignEnergy1710`）を撤去しました（固有エネルギーの接続は専用アドオン側で `LegacyCapabilities` を通じて行う設計に統一）。
+    - `ModernEnergy1122` の `BlockEntityType` 単位キャッシュ廃止、`TileViews1122`（`ItemsTile` / `InventoryView`）への CoFH RF インターフェース実装、および 1.7.10 `EnergyBridge` の `side == null` クエリ時に `ForgeDirection.UNKNOWN`（インデックス 6）を渡して配列外参照を起こす不具合の修正を行いました。
+  - **SRG リフレクション基盤・ライフサイクル制御・1.20.1 スキーマ整合:**
+    - `LegacyShadows`・`LegacyHorizon`（1.12.2 追加ディメンションの地平線暗転抑止も追加）・`ProblemsClient`・`EntityAIEatGrass`（1.7.10／1.12.2）・`NativeGoals1122` のバニラリフレクションをすべて `SrgReflect` 経由に統一し、本番 SRG 環境での失敗を解消しました。
+    - 1.12.2 の `ReflectionHelper.findMethod` および `ObfuscationReflectionHelper`（`findMethod`・`remapFieldNames`・`remapMethodName`・静的仮想フィールド読み取り）、1.7.10 の `ObfuscationReflectionHelper.remapFieldNames` で実行時 SRG 名（`func_*` / `field_*`）を MCP シム名へ解決できるよう強化しました。
+    - `AdvancementConverter1122` に残っていた 1.21 形式 JSON 出力を Minecraft 1.20.1 正式仕様（`biome`、`minecraft:any_of` による複数 `structure` 条件展開、トップレベル `durability`・`enchantments`）へ修正しました。
+    - `LegacyLifecycle.onRegister` での真の最終レジストリ動的算出と `try/finally` 内での確実な再凍結保証、未接続だった `FaintCutout.register`・`LegacyLevelRandom.install`・`Hosts1122.registerFallbacks` の有効化、および `mods.toml` の対応バージョン範囲（Minecraft `[1.20.1,1.20.2)` / Forge `[47,48)`）の適正化を行いました。
+  - **ワールド生成・1.7.10 エンティティ／AI パリティ:**
+    - 1.7.10 の `WorldGenBridge` および `DeepLayer1710` で一時 `WorldGenRegion` ラッパーではなく実 `ServerLevel` の `World` を保持しつつ `World.mcc$enterRegion` と `LegacyFeatureGuard` でオフスレッド生成をルーティングするよう統一し、ワールド生成中に `World` をキャッシュする 1.7.10 MOD の誤動作を防止しました。
+    - 1.7.10 のバニラモブビュー `EntityLiving(LivingEntity)` で `lookHelper`・`moveHelper`・`jumpHelper`・`senses`・`navigator` が `null` のままになっていた NPE 要因を解消し、`FieldSync` による `tasks` / `targetTasks` 差し替え追従、および `EntityAITasks` でのネイティブ `Goal` 遅延公開・削除同期・タスク単位の例外隔離を追加しました。
+
 ## 1.0.0-rc15
 
 ### English

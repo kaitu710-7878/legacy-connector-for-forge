@@ -222,9 +222,10 @@ public final class AdvancementConverter1122 {
                     return o;
                 }
                 case "location" -> {
-                    JsonObject loc = location(cond);
-                    if (loc == null) return null;
-                    if (loc.size() > 0) o.add("player", entityCheck(wrapPredicate("location", loc)));
+                    List<JsonObject> locs = locations(cond);
+                    if (locs == null) return null;
+                    JsonArray check = playerLocationsCheck(locs);
+                    if (check != null) o.add("player", check);
                     return o;
                 }
                 case "inventory_changed" -> {
@@ -324,12 +325,16 @@ public final class AdvancementConverter1122 {
                         a.add(tool);
                     }
                     if (cond.has("location") && cond.get("location").isJsonObject()) {
-                        JsonObject loc = location(cond.getAsJsonObject("location"));
-                        if (loc == null) return null;
-                        JsonObject at = new JsonObject();
-                        at.addProperty("condition", "minecraft:location_check");
-                        at.add("predicate", loc);
-                        a.add(at);
+                        List<JsonObject> locs = locations(cond.getAsJsonObject("location"));
+                        if (locs == null) return null;
+                        List<JsonObject> terms = new ArrayList<>(locs.size());
+                        for (JsonObject loc : locs) {
+                            JsonObject at = new JsonObject();
+                            at.addProperty("condition", "minecraft:location_check");
+                            at.add("predicate", loc);
+                            terms.add(at);
+                        }
+                        if (!terms.isEmpty()) a.add(anyOfConditions(terms));
                     }
                     if (a.size() > 0) o.add("location", a);
                     return o;
@@ -356,9 +361,10 @@ public final class AdvancementConverter1122 {
                 case "slept_in_bed" -> {
                     // 1.12 checked where the bed was; the sleeper lies in it
                     if (cond.has("location") && cond.get("location").isJsonObject()) {
-                        JsonObject loc = location(cond.getAsJsonObject("location"));
-                        if (loc == null) return null;
-                        if (loc.size() > 0) o.add("player", entityCheck(wrapPredicate("location", loc)));
+                        List<JsonObject> locs = locations(cond.getAsJsonObject("location"));
+                        if (locs == null) return null;
+                        JsonArray check = playerLocationsCheck(locs);
+                        if (check != null) o.add("player", check);
                     }
                     return o;
                 }
@@ -423,14 +429,40 @@ public final class AdvancementConverter1122 {
 
         // ---------------------------------------------------------------- predicates
 
-        /** {@code entity_properties} as a list of loot conditions (the modern conditions of an entity are context aware predicates). */
-        static JsonArray entityCheck(JsonObject predicate) {
+        /** {@code entity_properties} as a single loot condition object. */
+        static JsonObject entityCondition(JsonObject predicate) {
             JsonObject c = new JsonObject();
             c.addProperty("condition", "minecraft:entity_properties");
             c.addProperty("entity", "this");
             c.add("predicate", predicate);
+            return c;
+        }
+
+        /** {@code entity_properties} as a list of loot conditions (the modern conditions of an entity are context aware predicates). */
+        static JsonArray entityCheck(JsonObject predicate) {
             JsonArray a = new JsonArray();
-            a.add(c);
+            a.add(entityCondition(predicate));
+            return a;
+        }
+
+        static JsonObject anyOfConditions(List<JsonObject> terms) {
+            if (terms.size() == 1) return terms.get(0);
+            JsonObject any = new JsonObject();
+            any.addProperty("condition", "minecraft:any_of");
+            JsonArray arr = new JsonArray();
+            terms.forEach(arr::add);
+            any.add("terms", arr);
+            return any;
+        }
+
+        static JsonArray playerLocationsCheck(List<JsonObject> locs) {
+            if (locs.isEmpty() || (locs.size() == 1 && locs.get(0).size() == 0)) return null;
+            List<JsonObject> terms = new ArrayList<>(locs.size());
+            for (JsonObject loc : locs) {
+                terms.add(entityCondition(wrapPredicate("location", loc)));
+            }
+            JsonArray a = new JsonArray();
+            a.add(anyOfConditions(terms));
             return a;
         }
 
@@ -443,14 +475,28 @@ public final class AdvancementConverter1122 {
         /** Adds the entity predicate of a condition as a context aware one; false when it names an unknown entity type. */
         boolean putEntity(JsonObject out, String key, JsonElement e) {
             if (e == null || !e.isJsonObject()) return true;
-            JsonObject p = entity(e.getAsJsonObject());
-            if (p == null) return false;
-            if (p.size() > 0) out.add(key, entityCheck(p));
+            List<JsonObject> preds = entities(e.getAsJsonObject());
+            if (preds == null) return false;
+            if (preds.size() == 1) {
+                if (preds.get(0).size() > 0) out.add(key, entityCheck(preds.get(0)));
+            } else if (!preds.isEmpty()) {
+                List<JsonObject> terms = new ArrayList<>(preds.size());
+                for (JsonObject p : preds) terms.add(entityCondition(p));
+                JsonArray a = new JsonArray();
+                a.add(anyOfConditions(terms));
+                out.add(key, a);
+            }
             return true;
         }
 
         /** A 1.12 entity predicate as the modern one; null when the entity type is unknown. */
         JsonObject entity(JsonObject e) {
+            List<JsonObject> preds = entities(e);
+            return preds == null || preds.isEmpty() ? null : preds.get(0);
+        }
+
+        /** A 1.12 entity predicate expanded across multi-structure 1.20.1 locations when needed; null when invalid/unknown. */
+        List<JsonObject> entities(JsonObject e) {
             JsonObject o = new JsonObject();
             if (e.has("type") && e.get("type").isJsonPrimitive()) {
                 String type = r.entity(e.get("type").getAsString());
@@ -461,10 +507,10 @@ public final class AdvancementConverter1122 {
                 o.addProperty("type", type);
             }
             if (e.has("distance")) o.add("distance", e.get("distance"));
+            List<JsonObject> locs = null;
             if (e.has("location") && e.get("location").isJsonObject()) {
-                JsonObject loc = location(e.getAsJsonObject("location"));
-                if (loc == null) return null;
-                if (loc.size() > 0) o.add("location", loc);
+                locs = locations(e.getAsJsonObject("location"));
+                if (locs == null) return null;
             }
             if (e.has("effects") && e.get("effects").isJsonObject()) {
                 JsonObject effects = new JsonObject();
@@ -491,7 +537,14 @@ public final class AdvancementConverter1122 {
                     return null;
                 }
             }
-            return o;
+            if (locs == null || (locs.size() == 1 && locs.get(0).size() == 0)) return List.of(o);
+            List<JsonObject> out = new ArrayList<>(locs.size());
+            for (JsonObject loc : locs) {
+                JsonObject copy = o.deepCopy();
+                if (loc.size() > 0) copy.add("location", loc);
+                out.add(copy);
+            }
+            return out;
         }
 
         /**
@@ -599,8 +652,8 @@ public final class AdvancementConverter1122 {
             return o;
         }
 
-        /** A 1.12 location predicate (biome, feature, dimension, x/y/z) as the modern one; null when it names something that does not exist. */
-        JsonObject location(JsonObject l) {
+        /** A 1.12 location predicate (biome, feature, dimension, x/y/z) as 1.20.1 LocationPredicate(s); null when it names something that does not exist. */
+        List<JsonObject> locations(JsonObject l) {
             JsonObject o = new JsonObject();
             if (l.has("biome") && l.get("biome").isJsonPrimitive()) {
                 String biome = r.biome(l.get("biome").getAsString());
@@ -608,17 +661,7 @@ public final class AdvancementConverter1122 {
                     note("biome " + l.get("biome").getAsString() + " is unknown");
                     return null;
                 }
-                o.addProperty("biomes", biome);
-            }
-            if (l.has("feature") && l.get("feature").isJsonPrimitive()) {
-                List<String> structures = r.structures(l.get("feature").getAsString());
-                if (structures.isEmpty()) {
-                    note("structure " + l.get("feature").getAsString() + " is unknown");
-                    return null;
-                }
-                JsonArray a = new JsonArray();
-                structures.forEach(a::add);
-                o.add("structures", a);
+                o.addProperty("biome", biome);
             }
             if (l.has("dimension") && l.get("dimension").isJsonPrimitive()) {
                 String dim = r.dimension(l.get("dimension").getAsString());
@@ -631,7 +674,21 @@ public final class AdvancementConverter1122 {
             JsonObject pos = new JsonObject();
             for (String axis : new String[] {"x", "y", "z"}) if (l.has(axis)) pos.add(axis, l.get(axis));
             if (pos.size() > 0) o.add("position", pos);
-            return o;
+            if (l.has("feature") && l.get("feature").isJsonPrimitive()) {
+                List<String> structures = r.structures(l.get("feature").getAsString());
+                if (structures.isEmpty()) {
+                    note("structure " + l.get("feature").getAsString() + " is unknown");
+                    return null;
+                }
+                List<JsonObject> out = new ArrayList<>(structures.size());
+                for (String s : structures) {
+                    JsonObject copy = o.deepCopy();
+                    copy.addProperty("structure", s);
+                    out.add(copy);
+                }
+                return out;
+            }
+            return List.of(o);
         }
 
         /**
@@ -693,24 +750,21 @@ public final class AdvancementConverter1122 {
                 o.add("items", a);
             }
             if (i.has("count")) o.add("count", i.get("count"));
-            JsonObject predicates = new JsonObject();
-            if (i.has("durability")) {
-                JsonObject damage = new JsonObject();
-                damage.add("durability", i.get("durability"));
-                predicates.add("minecraft:damage", damage);
-            }
+            if (i.has("durability")) o.add("durability", i.get("durability"));
             if (i.has("enchantments") && i.get("enchantments").isJsonArray()) {
                 JsonArray list = new JsonArray();
                 for (JsonElement e : i.getAsJsonArray("enchantments")) {
                     if (!e.isJsonObject()) continue;
                     JsonObject en = new JsonObject();
-                    if (e.getAsJsonObject().has("enchantment")) en.addProperty("enchantments", e.getAsJsonObject().get("enchantment").getAsString());
+                    if (e.getAsJsonObject().has("enchantment")) {
+                        String ench = e.getAsJsonObject().get("enchantment").getAsString();
+                        en.addProperty("enchantment", r.resource(ench.indexOf(':') < 0 ? "minecraft:" + ench : ench));
+                    }
                     if (e.getAsJsonObject().has("levels")) en.add("levels", e.getAsJsonObject().get("levels"));
                     list.add(en);
                 }
-                if (list.size() > 0) predicates.add("minecraft:enchantments", list);
+                if (list.size() > 0) o.add("enchantments", list);
             }
-            if (predicates.size() > 0) o.add("predicates", predicates);
             return o;
         }
     }

@@ -168,7 +168,9 @@ public final class DeepLayer1710 {
         }
         int shift = Math.max(bottomY, level.getMinBuildHeight());
         if (shift >= 0 || !allowed(g) || BUILDS_STRUCTURES.contains(g.className())) return false;
-        World world = World.mcc$wrap(level);
+        World world = WorldGenBridge.wrapGenerationWorld(level);
+        var previousRegion = World.mcc$enterRegion(level);
+        dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.enter();
         Random random = new Random();
         long chunkSeed = chunkSeed(level.getSeed(), chunkX, chunkZ);
         if (mode(g) == LegacyConfig.DeepMode.SHIFTED) World.mcc$enterShiftedPass(shift);
@@ -177,6 +179,8 @@ public final class DeepLayer1710 {
             run(g, random, chunkSeed, chunkX, chunkZ, world);
         } finally {
             World.mcc$leaveDeepPass();
+            dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.exit();
+            World.mcc$leaveRegion(previousRegion);
         }
         return true;
     }

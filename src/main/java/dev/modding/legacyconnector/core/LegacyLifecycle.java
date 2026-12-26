@@ -103,17 +103,53 @@ public final class LegacyLifecycle {
         return sb.toString().trim();
     }
 
+    private static volatile ResourceLocation cachedLastRegistry;
+
     private static ResourceLocation lastRegistry() {
-        return net.minecraftforge.registries.ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS.location();
+        ResourceLocation cached = cachedLastRegistry;
+        if (cached != null) return cached;
+        ResourceLocation fallback = net.minecraftforge.registries.ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS.location();
+        try {
+            java.lang.reflect.Field f = net.minecraftforge.registries.RegistryManager.class.getDeclaredField("registries");
+            f.setAccessible(true);
+            Object raw = f.get(net.minecraftforge.registries.RegistryManager.ACTIVE);
+            if (raw instanceof Map<?, ?> map) {
+                java.util.Set<ResourceLocation> all = new java.util.HashSet<>();
+                for (Object k : map.keySet()) {
+                    if (k instanceof ResourceLocation rl) all.add(rl);
+                }
+                for (net.minecraft.core.Registry<?> reg : net.minecraft.core.registries.BuiltInRegistries.REGISTRY) {
+                    all.add(reg.key().location());
+                }
+                java.util.LinkedHashSet<ResourceLocation> ordered =
+                        new java.util.LinkedHashSet<>(net.minecraft.core.MappedRegistry.getKnownRegistries());
+                ordered.retainAll(all);
+                ordered.addAll(all.stream().sorted(ResourceLocation::compareNamespaced).toList());
+                ResourceLocation last = null;
+                for (ResourceLocation rl : ordered) {
+                    if (!rl.equals(net.minecraft.core.registries.BuiltInRegistries.ROOT_REGISTRY_NAME)) last = rl;
+                }
+                if (last != null) {
+                    cachedLastRegistry = last;
+                    return last;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.debug("Could not determine exact final registry from RegistryManager.ACTIVE; using fallback {}", fallback, e);
+        }
+        cachedLastRegistry = fallback;
+        return fallback;
     }
 
     public static void onRegister(RegisterEvent event) {
         if (ran || !event.getRegistryKey().location().equals(lastRegistry())) return;
         ran = true;
+        if (LegacyMods.ordered().isEmpty()) return;
+        List<net.minecraftforge.registries.ForgeRegistry<?>> unfrozen = new ArrayList<>();
         registrationOpen = true;
-        List<net.minecraftforge.registries.ForgeRegistry<?>> unfrozen = unfreezeLockedForgeRegistries();
-        dev.modding.legacyconnector.core.SafeLog.repairAfter("the registry events before legacy mod loading");
         try {
+            unfreezeLockedForgeRegistries(unfrozen);
+            dev.modding.legacyconnector.core.SafeLog.repairAfter("the registry events before legacy mod loading");
             runLoading();
         } finally {
             for (net.minecraftforge.registries.ForgeRegistry<?> registry : unfrozen) {
@@ -136,8 +172,7 @@ public final class LegacyLifecycle {
      * blocks, items, entities, tile entities, etc. imperatively across preInit/init/postInit inside the final RegisterEvent,
      * temporarily unfreeze all currently locked Forge registries and restore their frozen state in {@code finally}.
      */
-    private static List<net.minecraftforge.registries.ForgeRegistry<?>> unfreezeLockedForgeRegistries() {
-        List<net.minecraftforge.registries.ForgeRegistry<?>> unfrozen = new ArrayList<>();
+    private static void unfreezeLockedForgeRegistries(List<net.minecraftforge.registries.ForgeRegistry<?>> unfrozen) {
         java.util.Set<net.minecraftforge.registries.ForgeRegistry<?>> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         try {
             java.lang.reflect.Field f = net.minecraftforge.registries.RegistryManager.class.getDeclaredField("registries");
@@ -162,7 +197,6 @@ public final class LegacyLifecycle {
             }
         }
         LOG.debug("Temporarily unfroze {} Forge registry/registries for legacy mod loading", unfrozen.size());
-        return unfrozen;
     }
 
     private static void runLoading() {

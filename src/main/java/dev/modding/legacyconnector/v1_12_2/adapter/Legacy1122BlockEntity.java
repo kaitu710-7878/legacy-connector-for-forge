@@ -202,34 +202,6 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
         te.validate();
     }
 
-    /** Modern machines (hoppers, pipes, energy cables) see a legacy tile's Forge capabilities. */
-    @Override
-    public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(net.minecraftforge.common.capabilities.Capability<T> cap, net.minecraft.core.Direction side) {
-        TileEntity te = legacy();
-        if (te != null) {
-            try {
-                if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER) {
-                    return optional(dev.modding.legacyconnector.api.internal.BuiltinAdapters.items1122(te, side, this));
-                }
-                if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER) {
-                    return optional(dev.modding.legacyconnector.api.internal.BuiltinAdapters.fluids1122(te, side, this));
-                }
-                if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.ENERGY) {
-                    return optional(dev.modding.legacyconnector.api.internal.BuiltinAdapters.energy1122(te, side, this));
-                }
-            } catch (RuntimeException | LinkageError e) {
-                LOG.debug("Legacy tile entity {} failed to answer a capability: {}", te.getClass().getName(), e.toString());
-            }
-        }
-        return super.getCapability(cap, side);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> net.minecraftforge.common.util.LazyOptional<T> optional(Object handler) {
-        return handler == null ? net.minecraftforge.common.util.LazyOptional.empty()
-                : net.minecraftforge.common.util.LazyOptional.of(() -> (T) handler).cast();
-    }
-
     @Override
     public void onLoad() {
         super.onLoad();

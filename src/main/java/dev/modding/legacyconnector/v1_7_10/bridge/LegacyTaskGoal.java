@@ -34,11 +34,15 @@ public final class LegacyTaskGoal extends Goal {
     }
 
     /** The goal for a task of a mob's tasks ({@code target}: of its target tasks). */
-    public static Goal of(EntityAIBase task, boolean target) {
+    public static LegacyTaskGoal of(EntityAIBase task, boolean target) {
         return new LegacyTaskGoal(task, target);
     }
 
-    private boolean failed(RuntimeException e) {
+    public EntityAIBase task() {
+        return task;
+    }
+
+    private boolean failed(Throwable e) {
         broken = true;
         if (REPORTED.add(task.getClass())) LOG.warn("A legacy AI task failed and is left out from now on ({})", task.getClass().getName(), e);
         return false;
@@ -49,7 +53,7 @@ public final class LegacyTaskGoal extends Goal {
         if (broken) return false;
         try {
             return task.shouldExecute();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             return failed(e);
         }
     }
@@ -59,7 +63,7 @@ public final class LegacyTaskGoal extends Goal {
         if (broken) return false;
         try {
             return task.continueExecuting();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             return failed(e);
         }
     }
@@ -73,7 +77,7 @@ public final class LegacyTaskGoal extends Goal {
     public void start() {
         try {
             task.startExecuting();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             failed(e);
         }
     }
@@ -82,7 +86,7 @@ public final class LegacyTaskGoal extends Goal {
     public void stop() {
         try {
             task.resetTask();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             failed(e);
         }
     }
@@ -97,7 +101,7 @@ public final class LegacyTaskGoal extends Goal {
         if (broken) return;
         try {
             task.updateTask();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             failed(e);
         }
     }

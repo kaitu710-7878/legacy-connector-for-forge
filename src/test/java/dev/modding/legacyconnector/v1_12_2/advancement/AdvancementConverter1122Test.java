@@ -69,7 +69,7 @@ class AdvancementConverter1122Test {
                  "criteria":{"c":{"trigger":"minecraft:impossible"}},"requirements":[["c"]],
                  "rewards":{"experience":10,"recipes":["mod:thing","minecraft:stick"],"loot":["mod:loot/x"],"function":"mod:f"}}""");
         JsonObject d = r.json.getAsJsonObject("display");
-        assertEquals("mod:gem_2", d.getAsJsonObject("icon").get("id").getAsString());
+        assertEquals("mod:gem_2", d.getAsJsonObject("icon").get("item").getAsString());
         assertEquals("challenge", d.get("frame").getAsString());
         assertEquals("mod:textures/gui/bg.png", d.get("background").getAsString());
         assertTrue(d.get("hidden").getAsBoolean());
@@ -89,7 +89,7 @@ class AdvancementConverter1122Test {
     @Test
     void unknownIconBecomesBarrier() {
         var r = convert("{\"display\":{\"icon\":{\"item\":\"mod:missing\"},\"title\":\"t\",\"description\":\"d\"},\"criteria\":{}}");
-        assertEquals("minecraft:barrier", r.json.getAsJsonObject("display").getAsJsonObject("icon").get("id").getAsString());
+        assertEquals("minecraft:barrier", r.json.getAsJsonObject("display").getAsJsonObject("icon").get("item").getAsString());
     }
 
     @Test
@@ -174,10 +174,15 @@ class AdvancementConverter1122Test {
                  "d":{"trigger":"minecraft:changed_dimension","conditions":{"to":"deep"}}}}""");
         var loc = criterion(r, "b").getAsJsonObject("conditions").getAsJsonArray("player").get(0).getAsJsonObject()
                 .getAsJsonObject("predicate").getAsJsonObject("location");
-        assertEquals("mod:dark", loc.get("biomes").getAsString());
-        var structures = criterion(r, "f").getAsJsonObject("conditions").getAsJsonArray("player").get(0).getAsJsonObject()
-                .getAsJsonObject("predicate").getAsJsonObject("location").getAsJsonArray("structures");
-        assertEquals(2, structures.size());
+        assertEquals("mod:dark", loc.get("biome").getAsString());
+        var any = criterion(r, "f").getAsJsonObject("conditions").getAsJsonArray("player").get(0).getAsJsonObject();
+        assertEquals("minecraft:any_of", any.get("condition").getAsString());
+        var terms = any.getAsJsonArray("terms");
+        assertEquals(2, terms.size());
+        assertEquals("minecraft:village_plains",
+                terms.get(0).getAsJsonObject().getAsJsonObject("predicate").getAsJsonObject("location").get("structure").getAsString());
+        assertEquals("minecraft:village_desert",
+                terms.get(1).getAsJsonObject().getAsJsonObject("predicate").getAsJsonObject("location").get("structure").getAsString());
         assertEquals("minecraft:impossible", criterion(r, "x").get("trigger").getAsString());
         assertEquals("legacyconnector:dim_7", criterion(r, "d").getAsJsonObject("conditions").get("to").getAsString());
     }
@@ -187,7 +192,7 @@ class AdvancementConverter1122Test {
         var r = convert("""
                 {"criteria":{"t":{"trigger":"minecraft:tick"},
                  "r":{"trigger":"minecraft:recipe_unlocked","conditions":{"recipe":"mod:a/b"}},
-                 "c":{"trigger":"minecraft:consume_item","conditions":{"item":{"item":"mod:food","count":{"min":2},"durability":{"max":5}}}},
+                 "c":{"trigger":"minecraft:consume_item","conditions":{"item":{"item":"mod:food","count":{"min":2},"durability":{"max":5},"enchantments":[{"enchantment":"Mod:Sharp","levels":{"min":2}}]}}},
                  "p":{"trigger":"minecraft:placed_block","conditions":{"block":"mod:plant"}},
                  "e":{"trigger":"minecraft:enter_block","conditions":{"block":"mod:nothing"}},
                  "u":{"trigger":"minecraft:something_new"}}}""");
@@ -196,7 +201,10 @@ class AdvancementConverter1122Test {
         var item = criterion(r, "c").getAsJsonObject("conditions").getAsJsonObject("item");
         assertEquals("mod:food", item.getAsJsonArray("items").get(0).getAsString());
         assertEquals(2, item.getAsJsonObject("count").get("min").getAsInt());
-        assertEquals(5, item.getAsJsonObject("predicates").getAsJsonObject("minecraft:damage").getAsJsonObject("durability").get("max").getAsInt());
+        assertEquals(5, item.getAsJsonObject("durability").get("max").getAsInt());
+        var ench = item.getAsJsonArray("enchantments").get(0).getAsJsonObject();
+        assertEquals("mod:sharp", ench.get("enchantment").getAsString());
+        assertEquals(2, ench.getAsJsonObject("levels").get("min").getAsInt());
         assertEquals("mod:plant", criterion(r, "p").getAsJsonObject("conditions").getAsJsonArray("location").get(0).getAsJsonObject().get("block").getAsString());
         assertEquals("minecraft:impossible", criterion(r, "e").get("trigger").getAsString());
         assertEquals("minecraft:impossible", criterion(r, "u").get("trigger").getAsString());
@@ -216,7 +224,7 @@ class AdvancementConverter1122Test {
     @Test
     void anIconWithoutSubtypeZeroShowsItsFirstSubtype() {
         var r = convert("{\"display\":{\"icon\":{\"item\":\"mod:shard\"},\"title\":\"t\",\"description\":\"d\"},\"criteria\":{}}");
-        assertEquals("mod:shard_3", r.json.getAsJsonObject("display").getAsJsonObject("icon").get("id").getAsString());
+        assertEquals("mod:shard_3", r.json.getAsJsonObject("display").getAsJsonObject("icon").get("item").getAsString());
     }
 
     @Test

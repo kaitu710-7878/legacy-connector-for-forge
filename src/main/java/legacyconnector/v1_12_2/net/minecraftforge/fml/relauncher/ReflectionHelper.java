@@ -59,23 +59,26 @@ public class ReflectionHelper {
     private static String[] withMcpNames(String[] names) {
         java.util.List<String> out = null;
         for (String n : names) {
-            if (!n.startsWith("field_")) continue;
-            java.util.Map<String, String> table = srgFields;
-            if (table == null) {
-                table = new java.util.HashMap<>();
-                try (var in = ReflectionHelper.class.getClassLoader().getResourceAsStream("legacyconnector/legacy/1.12.2/fields.txt")) {
-                    if (in != null) {
-                        for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
-                            String[] p = line.split(" ");
-                            if (p.length >= 3 && p[0].startsWith("field_")) table.put(p[0], p[2]);
+            if (n == null || !n.startsWith("field_")) continue;
+            String mcp = dev.modding.legacyconnector.compat.jdk.SrgNames.fieldForVersion("1.12.2", n);
+            if (mcp == null) {
+                java.util.Map<String, String> table = srgFields;
+                if (table == null) {
+                    table = new java.util.HashMap<>();
+                    try (var in = ReflectionHelper.class.getClassLoader().getResourceAsStream("legacyconnector/legacy/1.12.2/fields.txt")) {
+                        if (in != null) {
+                            for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                                String[] p = line.split(" ");
+                                if (p.length >= 3 && p[0].startsWith("field_")) table.put(p[0], p[2]);
+                            }
                         }
+                    } catch (java.io.IOException | RuntimeException e) {
+                        // no table: SRG names stay unresolved
                     }
-                } catch (java.io.IOException | RuntimeException e) {
-                    // no table: SRG names stay unresolved
+                    srgFields = table;
                 }
-                srgFields = table;
+                mcp = table.get(n);
             }
-            String mcp = table.get(n);
             if (mcp != null) {
                 if (out == null) out = new java.util.ArrayList<>(java.util.Arrays.asList(names));
                 out.add(mcp);
@@ -155,8 +158,8 @@ public class ReflectionHelper {
         for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
             for (String name : methodNames) {
                 try {
-                    Method m = c.getDeclaredMethod(name, methodTypes);
-                    m.setAccessible(true);
+                    Method m = ReflectionCompat.getDeclaredMethod(c, name, methodTypes);
+                    ReflectionCompat.setAccessible(m, true);
                     return m;
                 } catch (NoSuchMethodException | RuntimeException e) {
                     // try the next name or class
@@ -202,16 +205,22 @@ public class ReflectionHelper {
      * its accessor, by name or by number alike.
      */
     private static Object read(Field f, Object instance) throws IllegalAccessException {
-        if (ours(f.getDeclaringClass()) && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+        if (ours(f.getDeclaringClass())) {
+            boolean isStatic = java.lang.reflect.Modifier.isStatic(f.getModifiers());
             try {
-                Method get = f.getDeclaringClass().getMethod("mcc$get$" + f.getName(), f.getDeclaringClass());
-                return get.invoke(null, instance);
+                Method get = isStatic
+                        ? f.getDeclaringClass().getDeclaredMethod("mcc$get$" + f.getName())
+                        : f.getDeclaringClass().getDeclaredMethod("mcc$get$" + f.getName(), f.getDeclaringClass());
+                if (java.lang.reflect.Modifier.isStatic(get.getModifiers())) {
+                    get.setAccessible(true);
+                    return isStatic ? get.invoke(null) : get.invoke(null, instance);
+                }
             } catch (NoSuchMethodException | java.lang.reflect.InvocationTargetException e) {
                 // a plain field
             }
         }
         if (dev.modding.legacyconnector.v1_7_10.bridge.CoremodFields.isSlot(f)) return dev.modding.legacyconnector.v1_7_10.bridge.CoremodFields.reflectGet(f, instance); // a field a legacy coremod added to the game class
-        return f.get(instance);
+        return ReflectionCompat.get(f, instance);
     }
 
     public static <T, E> void setPrivateValue(Class<? super T> classToAccess, T instance, E value, int fieldIndex) {

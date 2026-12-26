@@ -15,8 +15,19 @@ public final class LegacyShadows {
     private static final Map<Object, Float> BASE = new WeakHashMap<>();
     /** The own shadow radius of each modern renderer whose radius a handler's size has replaced. */
     private static final Map<Object, Float> OWN = new WeakHashMap<>();
+    private static final java.lang.reflect.Field SHADOW_RADIUS = shadowRadiusField();
 
     private LegacyShadows() {}
+
+    private static java.lang.reflect.Field shadowRadiusField() {
+        try {
+            var f = dev.modding.legacyconnector.core.util.SrgReflect.field(EntityRenderer.class, "shadowRadius");
+            f.setAccessible(true);
+            return f;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
 
     /** Call with the legacy renderer's size before an event carrying it is posted. */
     public static void remember(Object legacyRenderer, float size) {
@@ -28,15 +39,13 @@ public final class LegacyShadows {
      * EntityRenderer makes the verifier load both on a dedicated server, which then does not start.
      */
     public static void forward(Object modernRenderer, Object legacyRenderer, float now) {
-        if (!(modernRenderer instanceof EntityRenderer<?> modern)) return;
+        if (!(modernRenderer instanceof EntityRenderer<?> modern) || SHADOW_RADIUS == null) return;
         Float base = BASE.get(legacyRenderer);
         if (base == null || (now == base && !OWN.containsKey(modern))) return;
         try {
-            var field = EntityRenderer.class.getDeclaredField("shadowRadius");
-            field.setAccessible(true);
             Float own = OWN.get(modern);
-            if (own == null) OWN.put(modern, own = field.getFloat(modern));
-            field.setFloat(modern, radius(own, base, now));
+            if (own == null) OWN.put(modern, own = SHADOW_RADIUS.getFloat(modern));
+            SHADOW_RADIUS.setFloat(modern, radius(own, base, now));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

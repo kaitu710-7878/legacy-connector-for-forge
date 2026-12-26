@@ -37,16 +37,20 @@ public final class BuiltinAdapters {
         return tile instanceof legacyconnector.v1_7_10.net.minecraft.tileentity.TileEntity t ? EnergyBridge.forTile(t, side) : null;
     }
 
-    public static IItemHandler inventoryB173(Object tile, Direction side, BlockEntity host) {
-        return null;
-    }
-
     // ------------------------------------------------------------------ 1.12.2
 
     public static IItemHandler items1122(Object tile, Direction side, BlockEntity host) {
         if (!(tile instanceof legacyconnector.v1_12_2.net.minecraft.tileentity.TileEntity t)) return null;
         EnumFacing facing = side == null ? null : EnumFacing.mcc$of(side);
         var handler = t.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing);
+        if (handler == null) {
+            // Many 1.12.2 tiles extend TileEntity directly (not TileEntityLockable) and implement ISidedInventory/IInventory.
+            if (facing != null && t instanceof legacyconnector.v1_12_2.net.minecraft.inventory.ISidedInventory sided) {
+                handler = new legacyconnector.v1_12_2.net.minecraftforge.items.wrapper.SidedInvWrapper(sided, facing);
+            } else if (t instanceof legacyconnector.v1_12_2.net.minecraft.inventory.IInventory inv) {
+                handler = new legacyconnector.v1_12_2.net.minecraftforge.items.wrapper.InvWrapper(inv);
+            }
+        }
         return handler == null ? null : new ItemHandler1122(handler);
     }
 

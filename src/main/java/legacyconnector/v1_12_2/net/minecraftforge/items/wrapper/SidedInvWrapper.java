@@ -18,7 +18,7 @@ public class SidedInvWrapper implements IItemHandlerModifiable {
 
     public static int getSlot(ISidedInventory inv, int slot, EnumFacing side) {
         int[] slots = inv.getSlotsForFace(side);
-        return slot < slots.length ? slots[slot] : -1;
+        return slots != null && slot >= 0 && slot < slots.length ? slots[slot] : -1;
     }
 
     @Override
@@ -33,7 +33,8 @@ public class SidedInvWrapper implements IItemHandlerModifiable {
 
     @Override
     public int getSlots() {
-        return inv.getSlotsForFace(side).length;
+        int[] slots = inv.getSlotsForFace(side);
+        return slots == null ? 0 : slots.length;
     }
 
     @Override

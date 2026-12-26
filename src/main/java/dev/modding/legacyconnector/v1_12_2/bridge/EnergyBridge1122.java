@@ -73,14 +73,14 @@ public final class EnergyBridge1122 {
 
         @Override
         public int getEnergyStored() {
-            if (tile instanceof IEnergyReceiver r) return r.getEnergyStored(from);
-            return tile instanceof IEnergyProvider p ? p.getEnergyStored(from) : 0;
+            if (tile instanceof IEnergyReceiver r) return Math.max(0, r.getEnergyStored(from));
+            return tile instanceof IEnergyProvider p ? Math.max(0, p.getEnergyStored(from)) : 0;
         }
 
         @Override
         public int getMaxEnergyStored() {
-            if (tile instanceof IEnergyReceiver r) return r.getMaxEnergyStored(from);
-            return tile instanceof IEnergyProvider p ? p.getMaxEnergyStored(from) : 0;
+            if (tile instanceof IEnergyReceiver r) return Math.max(0, r.getMaxEnergyStored(from));
+            return tile instanceof IEnergyProvider p ? Math.max(0, p.getMaxEnergyStored(from)) : 0;
         }
 
         @Override
@@ -108,7 +108,7 @@ public final class EnergyBridge1122 {
         @Override
         public int receiveEnergy(int amount, boolean simulate) {
             if (amount <= 0) return 0;
-            int r = Math.max(0, item.receiveEnergy(view(simulate), amount, simulate));
+            int r = BuiltinAdapters.clampTransfer(amount, item.receiveEnergy(view(simulate), amount, simulate));
             if (!simulate && r > 0) Stacks1122.flushViews();
             return r;
         }
@@ -116,19 +116,19 @@ public final class EnergyBridge1122 {
         @Override
         public int extractEnergy(int amount, boolean simulate) {
             if (amount <= 0) return 0;
-            int r = Math.max(0, item.extractEnergy(view(simulate), amount, simulate));
+            int r = BuiltinAdapters.clampTransfer(amount, item.extractEnergy(view(simulate), amount, simulate));
             if (!simulate && r > 0) Stacks1122.flushViews();
             return r;
         }
 
         @Override
         public int getEnergyStored() {
-            return item.getEnergyStored(view());
+            return Math.max(0, item.getEnergyStored(view()));
         }
 
         @Override
         public int getMaxEnergyStored() {
-            return item.getMaxEnergyStored(view());
+            return Math.max(0, item.getMaxEnergyStored(view()));
         }
 
         @Override

@@ -27,7 +27,8 @@ public final class LegacyHorizon {
 
     private static boolean isLegacyDimension(ClientLevel level) {
         var id = level.dimension().location();
-        return dev.modding.legacyconnector.v1_7_10.dimension.LegacyDimensions.idOf(id) != null;
+        return dev.modding.legacyconnector.v1_7_10.dimension.LegacyDimensions.idOf(id) != null
+                || dev.modding.legacyconnector.v1_12_2.dimension.Dimensions1122.idOf(id) != null;
     }
 
     private static void markFlat(ClientLevel level) {
@@ -36,7 +37,7 @@ public final class LegacyHorizon {
             Field dataField = dev.modding.legacyconnector.core.util.SrgReflect.field(ClientLevel.class, "clientLevelData");
             dataField.setAccessible(true);
             Object data = dataField.get(level);
-            Field flat = data.getClass().getDeclaredField("isFlat");
+            Field flat = dev.modding.legacyconnector.core.util.SrgReflect.field(data.getClass(), "isFlat");
             flat.setAccessible(true);
             flat.setBoolean(data, true);
         } catch (ReflectiveOperationException | RuntimeException e) {

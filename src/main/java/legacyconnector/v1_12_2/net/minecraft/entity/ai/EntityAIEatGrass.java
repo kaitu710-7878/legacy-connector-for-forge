@@ -31,7 +31,8 @@ public class EntityAIEatGrass extends GoalTask1122 {
 
     private static java.lang.reflect.Field eatTick() {
         try {
-            var f = net.minecraft.world.entity.ai.goal.EatBlockGoal.class.getDeclaredField("eatAnimationTick");
+            var f = dev.modding.legacyconnector.core.util.SrgReflect.field(
+                    net.minecraft.world.entity.ai.goal.EatBlockGoal.class, "eatAnimationTick");
             f.setAccessible(true);
             return f;
         } catch (ReflectiveOperationException | RuntimeException e) {

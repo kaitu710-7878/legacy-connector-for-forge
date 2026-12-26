@@ -41,14 +41,20 @@ public final class EnergyBridge {
     }
 
     public static IEnergyStorage forTile(TileEntity legacy, Direction side) {
-        // not an RF tile: IC2 EU sinks/sources and BuildCraft MJ receptors (found by name, see ForeignEnergy1710)
-        if (!(legacy instanceof IEnergyReceiver) && !(legacy instanceof IEnergyProvider)) return ForeignEnergy1710.forTile(legacy, side);
-        ForgeDirection from = side == null ? ForgeDirection.UNKNOWN : ForgeDirection.getOrientation(side.get3DDataValue());
-        if (legacy instanceof IEnergyConnection c && side != null && !c.canConnectEnergy(from)) return null;
-        return new TileStorage(legacy, from);
+        if (!(legacy instanceof IEnergyReceiver) && !(legacy instanceof IEnergyProvider)) return null;
+        if (side != null) {
+            ForgeDirection from = ForgeDirection.getOrientation(side.get3DDataValue());
+            return legacy instanceof IEnergyConnection c && !c.canConnectEnergy(from) ? null : new TileStorage(legacy, from);
+        }
+        // Sideless queries (modern probes, tooltips) must not pass ForgeDirection.UNKNOWN (ordinal 6)
+        // because many 1.7.10 RF tiles index a 6-element side array directly.
+        for (ForgeDirection from : ForgeDirection.VALID_DIRECTIONS) {
+            if (!(legacy instanceof IEnergyConnection c) || c.canConnectEnergy(from)) return new TileStorage(legacy, from);
+        }
+        return null;
     }
 
-    private record TileStorage(TileEntity tile, ForgeDirection from) implements IEnergyStorage {
+    public record TileStorage(TileEntity tile, ForgeDirection from) implements IEnergyStorage {
         @Override
         public int receiveEnergy(int amount, boolean simulate) {
             return amount > 0 && tile instanceof IEnergyReceiver r ? dev.modding.legacyconnector.api.internal.BuiltinAdapters.clampTransfer(amount, r.receiveEnergy(from, amount, simulate)) : 0;
@@ -61,14 +67,14 @@ public final class EnergyBridge {
 
         @Override
         public int getEnergyStored() {
-            if (tile instanceof IEnergyReceiver r) return r.getEnergyStored(from);
-            return tile instanceof IEnergyProvider p ? p.getEnergyStored(from) : 0;
+            if (tile instanceof IEnergyReceiver r) return Math.max(0, r.getEnergyStored(from));
+            return tile instanceof IEnergyProvider p ? Math.max(0, p.getEnergyStored(from)) : 0;
         }
 
         @Override
         public int getMaxEnergyStored() {
-            if (tile instanceof IEnergyReceiver r) return r.getMaxEnergyStored(from);
-            return tile instanceof IEnergyProvider p ? p.getMaxEnergyStored(from) : 0;
+            if (tile instanceof IEnergyReceiver r) return Math.max(0, r.getMaxEnergyStored(from));
+            return tile instanceof IEnergyProvider p ? Math.max(0, p.getMaxEnergyStored(from)) : 0;
         }
 
         @Override
@@ -82,29 +88,29 @@ public final class EnergyBridge {
         }
     }
 
-    private record ItemStorage(IEnergyContainerItem item, net.minecraft.world.item.ItemStack stack) implements IEnergyStorage {
+    public record ItemStorage(IEnergyContainerItem item, net.minecraft.world.item.ItemStack stack) implements IEnergyStorage {
         private legacyconnector.v1_7_10.net.minecraft.item.ItemStack view() {
             return legacyconnector.v1_7_10.net.minecraft.item.ItemStack.mcc$wrap(stack);
         }
 
         @Override
         public int receiveEnergy(int amount, boolean simulate) {
-            return item.receiveEnergy(view(), amount, simulate);
+            return amount <= 0 ? 0 : dev.modding.legacyconnector.api.internal.BuiltinAdapters.clampTransfer(amount, item.receiveEnergy(view(), amount, simulate));
         }
 
         @Override
         public int extractEnergy(int amount, boolean simulate) {
-            return item.extractEnergy(view(), amount, simulate);
+            return amount <= 0 ? 0 : dev.modding.legacyconnector.api.internal.BuiltinAdapters.clampTransfer(amount, item.extractEnergy(view(), amount, simulate));
         }
 
         @Override
         public int getEnergyStored() {
-            return item.getEnergyStored(view());
+            return Math.max(0, item.getEnergyStored(view()));
         }
 
         @Override
         public int getMaxEnergyStored() {
-            return item.getMaxEnergyStored(view());
+            return Math.max(0, item.getMaxEnergyStored(view()));
         }
 
         @Override

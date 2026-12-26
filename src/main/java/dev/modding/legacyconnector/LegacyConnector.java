@@ -128,6 +128,7 @@ public final class LegacyConnector {
 
         dev.modding.legacyconnector.core.DirectMemoryGuard.start();
         dev.modding.legacyconnector.core.LegacyLogFilter.install();
+        dev.modding.legacyconnector.core.worldgen.LegacyLevelRandom.install();
         dev.modding.legacyconnector.core.EntityCensus.register();
         dev.modding.legacyconnector.v1_7_10.bridge.BreakingTool.register();
         dev.modding.legacyconnector.core.ExitWatchdog.install();
@@ -202,6 +203,7 @@ public final class LegacyConnector {
             dev.modding.legacyconnector.core.client.FrameStallLog.register();
             dev.modding.legacyconnector.v1_7_10.client.Client1710.register(modBus);
             dev.modding.legacyconnector.v1_12_2.client.Client1122.register(modBus);
+            dev.modding.legacyconnector.client.FaintCutout.register(modBus);
             dev.modding.legacyconnector.client.LegacyConnectorClient.register(container);
             dev.modding.legacyconnector.core.pack.ModernizedTextures.register();
             dev.modding.legacyconnector.core.client.LegacyGuiIcons.register();

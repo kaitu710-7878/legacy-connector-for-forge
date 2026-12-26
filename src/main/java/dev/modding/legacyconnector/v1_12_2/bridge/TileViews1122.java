@@ -163,8 +163,10 @@ public final class TileViews1122 {
         FACTORIES.add(factory);
     }
 
-    /** A modern block entity with an item handler capability and no container, as a legacy tile entity answering the item handler capability. */
-    public static final class ItemsTile extends TileEntity {
+    /** A modern block entity with an item/fluid handler capability and no container, as a legacy tile entity answering capabilities and RF. */
+    public static final class ItemsTile extends TileEntity
+            implements legacyconnector.v1_12_2.cofh.redstoneflux.api.IEnergyReceiver,
+                       legacyconnector.v1_12_2.cofh.redstoneflux.api.IEnergyProvider {
         private final BlockEntity modern;
 
         ItemsTile(BlockEntity modern) {
@@ -190,10 +192,41 @@ public final class TileViews1122 {
             T energy = ModernEnergy1122.capability(modern, capability, facing);
             return energy != null ? energy : super.getCapability(capability, facing);
         }
+
+        @Override
+        public boolean canConnectEnergy(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from) {
+            return ModernEnergy1122.modern(modern, from) != null;
+        }
+
+        @Override
+        public int receiveEnergy(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from, int maxReceive, boolean simulate) {
+            var e = ModernEnergy1122.modern(modern, from);
+            return e != null && maxReceive > 0 && e.canReceive() ? e.receiveEnergy(maxReceive, simulate) : 0;
+        }
+
+        @Override
+        public int extractEnergy(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from, int maxExtract, boolean simulate) {
+            var e = ModernEnergy1122.modern(modern, from);
+            return e != null && maxExtract > 0 && e.canExtract() ? e.extractEnergy(maxExtract, simulate) : 0;
+        }
+
+        @Override
+        public int getEnergyStored(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from) {
+            var e = ModernEnergy1122.modern(modern, from);
+            return e == null ? 0 : e.getEnergyStored();
+        }
+
+        @Override
+        public int getMaxEnergyStored(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from) {
+            var e = ModernEnergy1122.modern(modern, from);
+            return e == null ? 0 : e.getMaxEnergyStored();
+        }
     }
 
     /** A game block entity with an inventory (a barrel, a brewing stand, a mod's modern container) as a legacy inventory tile entity. */
-    public static class InventoryView extends TileEntityLockableLoot {
+    public static class InventoryView extends TileEntityLockableLoot
+            implements legacyconnector.v1_12_2.cofh.redstoneflux.api.IEnergyReceiver,
+                       legacyconnector.v1_12_2.cofh.redstoneflux.api.IEnergyProvider {
         private final net.minecraft.world.Container modern;
         private final NonNullList<ItemStack> items;
 
@@ -314,6 +347,35 @@ public final class TileViews1122 {
         @Override
         public Container createContainer(InventoryPlayer playerInventory, EntityPlayer playerIn) {
             return null;
+        }
+
+        @Override
+        public boolean canConnectEnergy(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from) {
+            return modern instanceof BlockEntity be && ModernEnergy1122.modern(be, from) != null;
+        }
+
+        @Override
+        public int receiveEnergy(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from, int maxReceive, boolean simulate) {
+            var e = modern instanceof BlockEntity be ? ModernEnergy1122.modern(be, from) : null;
+            return e != null && maxReceive > 0 && e.canReceive() ? e.receiveEnergy(maxReceive, simulate) : 0;
+        }
+
+        @Override
+        public int extractEnergy(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from, int maxExtract, boolean simulate) {
+            var e = modern instanceof BlockEntity be ? ModernEnergy1122.modern(be, from) : null;
+            return e != null && maxExtract > 0 && e.canExtract() ? e.extractEnergy(maxExtract, simulate) : 0;
+        }
+
+        @Override
+        public int getEnergyStored(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from) {
+            var e = modern instanceof BlockEntity be ? ModernEnergy1122.modern(be, from) : null;
+            return e == null ? 0 : e.getEnergyStored();
+        }
+
+        @Override
+        public int getMaxEnergyStored(legacyconnector.v1_12_2.net.minecraft.util.EnumFacing from) {
+            var e = modern instanceof BlockEntity be ? ModernEnergy1122.modern(be, from) : null;
+            return e == null ? 0 : e.getMaxEnergyStored();
         }
     }
 

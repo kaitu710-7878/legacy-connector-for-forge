@@ -139,6 +139,7 @@ public final class WorldGenBridge1122 {
     private static void generateOne(WorldGenLevel level, int chunkX, int chunkZ, IWorldGenerator g, String modId) {
         World world = wrapGenerationWorld(level);
         var previousRegion = World.mcc$enterRegion(level);
+        dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.enter();
         legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$beginPopulating(chunkX, chunkZ);
         // a generator with a shifted pass leaves its ores to it (the normal pass refuses ore writes)
         boolean shifted = level.getMinBuildHeight() < 0 && dev.modding.legacyconnector.compat.DeepGenerationPolicy.permitsShiftedPass(g)
@@ -152,6 +153,7 @@ public final class WorldGenBridge1122 {
         } finally {
             if (shifted) World.mcc$setRefuseOres(false);
             legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$endPopulating();
+            dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.exit();
             World.mcc$leaveRegion(previousRegion);
             WorldBridge1122.mcc$releaseRegion();
         }
@@ -165,6 +167,7 @@ public final class WorldGenBridge1122 {
     private static void generateShifted(WorldGenLevel level, int chunkX, int chunkZ, IWorldGenerator g, int bottomY) {
         World world = wrapGenerationWorld(level);
         var previousRegion = World.mcc$enterRegion(level);
+        dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.enter();
         legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$beginPopulating(chunkX, chunkZ);
         World.mcc$enterShifted(bottomY);
         try {
@@ -172,6 +175,7 @@ public final class WorldGenBridge1122 {
         } finally {
             World.mcc$leaveShifted();
             legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$endPopulating();
+            dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.exit();
             World.mcc$leaveRegion(previousRegion);
             WorldBridge1122.mcc$releaseRegion();
         }
@@ -222,6 +226,7 @@ public final class WorldGenBridge1122 {
         if (gens.isEmpty() && !events) return;
         World world = wrapGenerationWorld(level);
         var previousRegion = World.mcc$enterRegion(level);
+        dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.enter();
         try {
             try {
                 WorldEvents1122.earlyLoad(level, chunkX, chunkZ);
@@ -248,6 +253,7 @@ public final class WorldGenBridge1122 {
                 legacyconnector.v1_12_2.net.minecraft.world.chunk.Chunk.mcc$endPopulating();
             }
         } finally {
+            dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.exit();
             World.mcc$leaveRegion(previousRegion);
             WorldBridge1122.mcc$releaseRegion();
         }

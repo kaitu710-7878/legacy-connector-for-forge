@@ -63,6 +63,15 @@ public final class NativeGoals1122 {
     private static final Field STROLL_INTERVAL = field(net.minecraft.world.entity.ai.goal.RandomStrollGoal.class, "interval", "f_25730_");
 
     private static Field field(Class<?> owner, String... names) {
+        if (names.length > 0) {
+            try {
+                Field f = dev.modding.legacyconnector.core.util.SrgReflect.field(owner, names[0]);
+                f.setAccessible(true);
+                return f;
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // fall back to explicit candidate names
+            }
+        }
         for (String name : names) {
             try {
                 Field f = owner.getDeclaredField(name);

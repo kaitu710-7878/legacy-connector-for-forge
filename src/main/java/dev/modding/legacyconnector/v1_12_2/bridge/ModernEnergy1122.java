@@ -26,13 +26,10 @@ public final class ModernEnergy1122 {
     public static boolean offers(BlockEntity be) {
         Level level = be.getLevel();
         if (level == null || be.isRemoved()) return false;
-        // capabilities are registered per block entity type: ask once per type (the views are looked up on every getTileEntity)
-        return OFFERS.computeIfAbsent(be.getType(), t -> probe(be, level));
+        return probe(be);
     }
 
-    private static final java.util.Map<net.minecraft.world.level.block.entity.BlockEntityType<?>, Boolean> OFFERS = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static boolean probe(BlockEntity be, Level level) {
+    private static boolean probe(BlockEntity be) {
         if (be.getCapability(ForgeCapabilities.ENERGY, null).isPresent()) return true;
         for (Direction d : Direction.values()) {
             if (be.getCapability(ForgeCapabilities.ENERGY, d).isPresent()) return true;

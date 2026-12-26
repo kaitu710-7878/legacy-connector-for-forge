@@ -141,7 +141,7 @@ final class ProblemsClient {
             f.setAccessible(true);
             Object[] entries = (Object[]) f.get(model.getOverrides());
             for (Object entry : entries) {
-                java.lang.reflect.Field m = entry.getClass().getDeclaredField("model");
+                java.lang.reflect.Field m = dev.modding.legacyconnector.core.util.SrgReflect.field(entry.getClass(), "model");
                 m.setAccessible(true);
                 Object baked = m.get(entry);
                 if (baked instanceof BakedModel b && b != model && !isEmpty(b, random)) return true;

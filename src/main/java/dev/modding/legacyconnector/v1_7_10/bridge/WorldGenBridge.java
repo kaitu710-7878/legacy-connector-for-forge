@@ -96,12 +96,20 @@ public final class WorldGenBridge {
         return out;
     }
 
+    static World wrapGenerationWorld(WorldGenLevel level) {
+        if (level == null) return null;
+        var live = level.getLevel();
+        return World.mcc$wrap(live != null ? live : level);
+    }
+
     /**
      * Runs one generator for one chunk of an ordinary dimension, as {@link #decorate} would: FML's chunk seed and the mod's lock. Its
      * deep-layer pass is a placed feature of its own ({@link DeepLayer1710}). Throws what the generator throws (the feature logs it).
      */
     private static void generateOne(WorldGenLevel level, int chunkX, int chunkZ, Entry e) {
-        World world = World.mcc$wrap(level);
+        World world = wrapGenerationWorld(level);
+        var previousRegion = World.mcc$enterRegion(level);
+        dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.enter();
         long chunkSeed = chunkSeed(level.getSeed(), chunkX, chunkZ);
         Random fmlRandom = new Random(chunkSeed);
         // ---- InPlaceStructureGuard: a call that builds into a modern structure is undone (see the class)
@@ -113,6 +121,8 @@ public final class WorldGenBridge {
             if (TIMING) time(e.generator.getClass().getName(), System.nanoTime() - g0);
         } finally {
             World.mcc$setOreSplit(false);
+            dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.exit();
+            World.mcc$leaveRegion(previousRegion);
         }
     }
 
@@ -208,48 +218,55 @@ public final class WorldGenBridge {
         }
         // in ordinary dimensions the generators with a placed feature of their own run from it (after this one, in legacy order)
         if (!modDimension) gens = gens.stream().filter(e -> !dev.modding.legacyconnector.core.worldgen.LegacyGenerators.covered(level, e.generator)).toList();
-        World world = World.mcc$wrap(level);
+        World world = wrapGenerationWorld(level);
+        var previousRegion = World.mcc$enterRegion(level);
+        dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.enter();
         try {
-            EventBridge1710.earlyLoad(level, chunkX, chunkZ);
-        } catch (RuntimeException | LinkageError ex) {
-            dev.modding.legacyconnector.core.worldgen.GenerationFailures.report(LOG, "1.7.10 chunk load events", null, "chunk " + chunkX + "," + chunkZ, ex);
-        }
-        Random fmlRandom = new Random(worldSeed);
-        long chunkSeed = chunkSeed(worldSeed, chunkX, chunkZ);
-        // FML's generateWorld passed the world's own chunk provider (ChunkProviderServer) as the last argument: generators call
-        // chunkExists/loadChunk on it and dereference the chunk (Mystcraft's MystWorldGenerator profiles the neighbours this way)
-        IChunkProvider chunkProvider = world.getChunkProvider();
-        // the chunk provider's populate came first in 1.7.10, with its terrain events; their provider was the world's own
-        // (ChunkProviderServer handed itself down), which handlers ask for the chunk
-        if (!modDimension) dev.modding.legacyconnector.core.worldgen.InPlaceStructureGuard.run(level, "populate events",
-                () -> TerrainEvents1710.populate(level, world, chunkX, chunkZ, chunkProvider));
-        // 1.7.10 decorated one chunk at a time on the server thread, and generators keep their state in plain fields and
-        // HashMaps (CustomOreGen's per-world caches and geometry buffers): a mod's generators run on one thread at a time.
-        IChunkProvider ordinary = modDimension ? chunkGenerator : GeneratorProviders1710.forLevel(level, DUMMY);
-        for (Entry e : gens) {
-            fmlRandom.setSeed(chunkSeed);
-            IChunkProvider provider = modDimension ? chunkGenerator : ordinary;
-            var audit = dev.modding.legacyconnector.core.worldgen.GenAudit.begin(e.modId(), e.generator, dev.modding.legacyconnector.core.worldgen.GenAudit.dimensionOf(level));
             try {
-                Runnable call = () -> dev.modding.legacyconnector.core.LegacyModLocks.generation(e.lock, level.getLevel(), chunkX, chunkZ, () -> e.generator.generate(fmlRandom, chunkX, chunkZ, world, provider, chunkProvider));
-                if (modDimension) call.run();
-                else {
-                    World.mcc$setOreMode(oreMode(level, e));
-                    try {
-                        dev.modding.legacyconnector.core.worldgen.InPlaceStructureGuard.run(level, e.generator, call); // InPlaceStructureGuard
-                    } finally {
-                        World.mcc$setOreSplit(false);
-                    }
-                }
+                EventBridge1710.earlyLoad(level, chunkX, chunkZ);
             } catch (RuntimeException | LinkageError ex) {
-                dev.modding.legacyconnector.core.worldgen.GenerationFailures.report(LOG, "1.7.10 world generator", e.generator,
-                        "chunk " + chunkX + "," + chunkZ + " of " + level.getLevel().dimension().location(), ex);
-            } finally {
-                dev.modding.legacyconnector.core.worldgen.GenAudit.end(audit);
+                dev.modding.legacyconnector.core.worldgen.GenerationFailures.report(LOG, "1.7.10 chunk load events", null, "chunk " + chunkX + "," + chunkZ, ex);
             }
+            Random fmlRandom = new Random(worldSeed);
+            long chunkSeed = chunkSeed(worldSeed, chunkX, chunkZ);
+            // FML's generateWorld passed the world's own chunk provider (ChunkProviderServer) as the last argument: generators call
+            // chunkExists/loadChunk on it and dereference the chunk (Mystcraft's MystWorldGenerator profiles the neighbours this way)
+            IChunkProvider chunkProvider = world.getChunkProvider();
+            // the chunk provider's populate came first in 1.7.10, with its terrain events; their provider was the world's own
+            // (ChunkProviderServer handed itself down), which handlers ask for the chunk
+            if (!modDimension) dev.modding.legacyconnector.core.worldgen.InPlaceStructureGuard.run(level, "populate events",
+                    () -> TerrainEvents1710.populate(level, world, chunkX, chunkZ, chunkProvider));
+            // 1.7.10 decorated one chunk at a time on the server thread, and generators keep their state in plain fields and
+            // HashMaps (CustomOreGen's per-world caches and geometry buffers): a mod's generators run on one thread at a time.
+            IChunkProvider ordinary = modDimension ? chunkGenerator : GeneratorProviders1710.forLevel(level, DUMMY);
+            for (Entry e : gens) {
+                fmlRandom.setSeed(chunkSeed);
+                IChunkProvider provider = modDimension ? chunkGenerator : ordinary;
+                var audit = dev.modding.legacyconnector.core.worldgen.GenAudit.begin(e.modId(), e.generator, dev.modding.legacyconnector.core.worldgen.GenAudit.dimensionOf(level));
+                try {
+                    Runnable call = () -> dev.modding.legacyconnector.core.LegacyModLocks.generation(e.lock, level.getLevel(), chunkX, chunkZ, () -> e.generator.generate(fmlRandom, chunkX, chunkZ, world, provider, chunkProvider));
+                    if (modDimension) call.run();
+                    else {
+                        World.mcc$setOreMode(oreMode(level, e));
+                        try {
+                            dev.modding.legacyconnector.core.worldgen.InPlaceStructureGuard.run(level, e.generator, call); // InPlaceStructureGuard
+                        } finally {
+                            World.mcc$setOreSplit(false);
+                        }
+                    }
+                } catch (RuntimeException | LinkageError ex) {
+                    dev.modding.legacyconnector.core.worldgen.GenerationFailures.report(LOG, "1.7.10 world generator", e.generator,
+                            "chunk " + chunkX + "," + chunkZ + " of " + level.getLevel().dimension().location(), ex);
+                } finally {
+                    dev.modding.legacyconnector.core.worldgen.GenAudit.end(audit);
+                }
+            }
+            // ---- deep layer (DeepLayer1710): each generator's deep pass is a placed feature of its own; this runs the rest
+            DeepLayer1710.runUncovered(level, world, chunkX, chunkZ, chunkSeed, modDimension);
+        } finally {
+            dev.modding.legacyconnector.core.worldgen.LegacyFeatureGuard.exit();
+            World.mcc$leaveRegion(previousRegion);
         }
-        // ---- deep layer (DeepLayer1710): each generator's deep pass is a placed feature of its own; this runs the rest
-        DeepLayer1710.runUncovered(level, world, chunkX, chunkZ, chunkSeed, modDimension);
     }
 
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("LegacyConnector/WorldGen");
@@ -278,7 +295,7 @@ public final class WorldGenBridge {
 
     /** The generator argument of a legacy generator run in {@code world} (see {@link GeneratorProviders1710}). */
     static IChunkProvider providerFor(World world) {
-        return world != null && world.mcc$level() instanceof WorldGenLevel level ? GeneratorProviders1710.forLevel(level, DUMMY) : DUMMY;
+        return world != null && world.mcc$access() instanceof WorldGenLevel level ? GeneratorProviders1710.forLevel(level, DUMMY) : DUMMY;
     }
 
     static List<IWorldGenerator> generators() {

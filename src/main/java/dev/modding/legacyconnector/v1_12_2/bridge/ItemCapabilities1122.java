@@ -49,7 +49,7 @@ public final class ItemCapabilities1122 {
         event.addCapability(CAP_ID, new ICapabilityProvider() {
             @Override
             public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
-                if (cap == ForgeCapabilities.FLUID_HANDLER_ITEM && has(stack, CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY)) {
+                if (cap == ForgeCapabilities.FLUID_HANDLER_ITEM && holdsFluid(stack)) {
                     var f = FluidBridge1122.forStack(stack);
                     return f == null ? LazyOptional.empty() : LazyOptional.of(() -> f).cast();
                 }
@@ -123,26 +123,28 @@ public final class ItemCapabilities1122 {
 
         @Override
         public int receiveEnergy(int amount, boolean simulate) {
-            int r = live(simulate).receiveEnergy(amount, simulate);
+            if (amount <= 0) return 0;
+            int r = BuiltinAdapters.clampTransfer(amount, live(simulate).receiveEnergy(amount, simulate));
             if (!simulate) Stacks1122.flushViews();
             return r;
         }
 
         @Override
         public int extractEnergy(int amount, boolean simulate) {
-            int r = live(simulate).extractEnergy(amount, simulate);
+            if (amount <= 0) return 0;
+            int r = BuiltinAdapters.clampTransfer(amount, live(simulate).extractEnergy(amount, simulate));
             if (!simulate) Stacks1122.flushViews();
             return r;
         }
 
         @Override
         public int getEnergyStored() {
-            return live().getEnergyStored();
+            return Math.max(0, live().getEnergyStored());
         }
 
         @Override
         public int getMaxEnergyStored() {
-            return live().getMaxEnergyStored();
+            return Math.max(0, live().getMaxEnergyStored());
         }
 
         @Override

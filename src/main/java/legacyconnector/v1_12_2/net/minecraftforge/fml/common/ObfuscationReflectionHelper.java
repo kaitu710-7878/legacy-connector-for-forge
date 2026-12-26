@@ -36,11 +36,21 @@ public class ObfuscationReflectionHelper {
     }
 
     public static String[] remapFieldNames(String className, String... fieldNames) {
-        return fieldNames;
+        if (fieldNames == null || fieldNames.length == 0) return fieldNames;
+        String[] out = null;
+        for (int i = 0; i < fieldNames.length; i++) {
+            String mcp = dev.modding.legacyconnector.compat.jdk.SrgNames.fieldForVersion("1.12.2", fieldNames[i]);
+            if (mcp != null) {
+                if (out == null) out = fieldNames.clone();
+                out[i] = mcp;
+            }
+        }
+        return out == null ? fieldNames : out;
     }
 
     public static String remapMethodName(String className, String methodName, Class<?>... paramTypes) {
-        return methodName;
+        String mcp = dev.modding.legacyconnector.compat.jdk.SrgNames.methodForVersion("1.12.2", methodName);
+        return mcp != null ? mcp : methodName;
     }
 
     public static Field findField(Class<?> clazz, String... fieldNames) {
