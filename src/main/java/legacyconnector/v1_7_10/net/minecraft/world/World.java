@@ -532,13 +532,18 @@ public class World implements IBlockAccess {
      * structures). So a chunk gets the 1.7.10 number of ores, the bottom band spread over -64..63.
      */
     private boolean mcc$splitDrops(int x, int y, int z, BlockPos p, BlockState state) {
+        return mcc$splitDrops(lvl(), x, y, z, p, state);
+    }
+
+    /** {@link #mcc$splitDrops} for the accessor the caller already fetched (it is two thread-local lookups, in ore loops per block). */
+    private static boolean mcc$splitDrops(LevelAccessor access, int x, int y, int z, BlockPos p, BlockState state) {
         boolean deep = inDeepPass();
         int mode = MCC_ORE_SPLIT.get();
         if (!deep && mode == 0) return false;
-        if (!(lvl() instanceof net.minecraft.server.level.WorldGenRegion)) return deep && !shiftedPass() && p.getY() >= 0;
+        if (!(access instanceof net.minecraft.server.level.WorldGenRegion)) return deep && !shiftedPass() && p.getY() >= 0;
         boolean shifted = deep ? shiftedPass() : mode == 2;
         if (!deep && !shifted && (y < 0 || y > 63)) return false;
-        BlockState current = lvl().getBlockState(p);
+        BlockState current = access.getBlockState(p);
         // a block with a tile entity is a structure piece (a controller, chest or spawner set into rock), never an ore: refused as
         // one, its generator found no tile entity where it had just placed the block and gave up the structure
         boolean ore = !state.isAir() && current.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD)
@@ -550,7 +555,7 @@ public class World implements IBlockAccess {
         // shifted mode: the shifted pass keeps the ore writes only, the normal pass everything but them (no cell cut through a vein)
         // (an ore vein is kept by one of the two passes as a whole, see OreSpread)
         if (shifted) {
-            int min = lvl().getMinBuildHeight();
+            int min = access.getMinBuildHeight();
             int passes = dev.modding.legacyconnector.core.worldgen.OreSpread.deepPasses(min);
             int pass = deep ? dev.modding.legacyconnector.core.worldgen.OreSpread.passIndex(deepShift(), min, passes) : 0;
             int vein = ore ? dev.modding.legacyconnector.core.worldgen.OreSpread.veinPass(x, y, z, passes) : 0;
@@ -783,8 +788,13 @@ public class World implements IBlockAccess {
      * past the chunks being decorated).
      */
     private boolean unloaded(int x, int z) {
-        if (lvl() instanceof net.minecraft.server.level.WorldGenRegion region) return !dev.modding.legacyconnector.core.worldgen.RegionChunks.readable(region, x >> 4, z >> 4);
-        if (!(lvl() instanceof net.minecraft.server.level.ServerLevel sl) || mcc$chunkReady(sl, x >> 4, z >> 4)) return false;
+        return unloaded(lvl(), x, z);
+    }
+
+    /** {@link #unloaded} for the accessor the caller already fetched (it is two thread-local lookups, in ore loops per block). */
+    private static boolean unloaded(LevelAccessor access, int x, int z) {
+        if (access instanceof net.minecraft.server.level.WorldGenRegion region) return !dev.modding.legacyconnector.core.worldgen.RegionChunks.readable(region, x >> 4, z >> 4);
+        if (!(access instanceof net.minecraft.server.level.ServerLevel sl) || mcc$chunkReady(sl, x >> 4, z >> 4)) return false;
         if (MCC_LOAD_ON_READ.get() == Boolean.TRUE && sl.getServer().isSameThread() && dev.modding.legacyconnector.core.worldgen.LegacySearches.mayLoad(sl, x >> 4, z >> 4)) {
             // inside a teleporter's placeInPortal: 1.7.10 loaded (and generated) the chunk a block read touched, which is how a portal search
             // finds the portal of a dimension nobody has visited yet (Thaumcraft's Outer Lands entrance, found by scanning 128 blocks around)
@@ -837,8 +847,8 @@ public class World implements IBlockAccess {
      * would wait for the chunk on the server thread, which may be waiting for this very generation (the server hung).
      * Null when the read happens on the server thread or in a generation region.
      */
-    private BlockState mcc$offThreadState(int x, int y, int z) {
-        if (!(lvl() instanceof net.minecraft.server.level.ServerLevel sl) || sl.getServer().isSameThread()) return null;
+    private BlockState mcc$offThreadState(LevelAccessor access, int x, int y, int z) {
+        if (!(access instanceof net.minecraft.server.level.ServerLevel sl) || sl.getServer().isSameThread()) return null;
         var chunk = dev.modding.legacyconnector.core.ReadyChunks.now(sl, x >> 4, z >> 4);
         return chunk == null ? Blocks.AIR.defaultBlockState() : chunk.getBlockState(pos(x, y, z));
     }
@@ -873,8 +883,8 @@ public class World implements IBlockAccess {
         if (level instanceof net.minecraft.server.level.WorldGenRegion region && !inDeepPass()) dev.modding.legacyconnector.v1_7_10.bridge.DeferredGenWrites.overwritten(region.getLevel(), p);
     }
 
-    private BlockState mcc$farGenState(int x, int y, int z) {
-        if (!(lvl() instanceof net.minecraft.server.level.WorldGenRegion region)) return null;
+    private BlockState mcc$farGenState(LevelAccessor access, int x, int y, int z) {
+        if (!(access instanceof net.minecraft.server.level.WorldGenRegion region)) return null;
         var center = region.getCenter();
         if (Math.abs((x >> 4) - center.x) <= 1 && Math.abs((z >> 4) - center.z) <= 1) return mcc$waitingInReach(region, x, y, z);
         return dev.modding.legacyconnector.v1_7_10.bridge.GenerationFarReads.state(region, mcc$readPos(x, y, z));
@@ -886,11 +896,13 @@ public class World implements IBlockAccess {
         if (own != null) return BlockBridge.legacyBlock(own);
         int under = mcc$underWorld(y);
         if (under != 0) return under == 1 ? legacyconnector.v1_7_10.net.minecraft.init.Blocks.bedrock : legacyconnector.v1_7_10.net.minecraft.init.Blocks.air;
-        BlockState far = mcc$farGenState(x, y, z);
-        if (far == null && unloaded(x, z) || mcc$aboveLegacyTop(y)) return legacyconnector.v1_7_10.net.minecraft.init.Blocks.air;
+        // one accessor for the whole read (it is two thread-local lookups, and ore loops ask per block)
+        LevelAccessor access = lvl();
+        BlockState far = mcc$farGenState(access, x, y, z);
+        if (far == null && unloaded(access, x, z) || mcc$aboveLegacyTop(y)) return legacyconnector.v1_7_10.net.minecraft.init.Blocks.air;
         if (mcc$aboveDeepLayer(y)) return legacyconnector.v1_7_10.net.minecraft.init.Blocks.stone;
-        BlockState offThread = far != null ? far : mcc$offThreadState(x, y, z);
-        BlockState state = offThread != null ? offThread : lvl().getBlockState(mcc$readPos(x, y, z));
+        BlockState offThread = far != null ? far : mcc$offThreadState(access, x, y, z);
+        BlockState state = offThread != null ? offThread : access.getBlockState(mcc$readPos(x, y, z));
         // Ore generators replace stone; the deep layer is deepslate and tuff.
         if (mcc$isDeepslateHost(state) && (inDeepPass() || mcc$oreVeinBelowZero(y))) return legacyconnector.v1_7_10.net.minecraft.init.Blocks.stone;
         if (mcc$bedrockFloor(x, y, z, state)) return legacyconnector.v1_7_10.net.minecraft.init.Blocks.bedrock;
@@ -957,10 +969,11 @@ public class World implements IBlockAccess {
         BlockState own = ownState(x, y, z);
         if (own != null) return BlockBridge.legacyMeta(own);
         if (mcc$underWorld(y) != 0) return 0;
-        BlockState far = mcc$farGenState(x, y, z);
-        if (far == null && unloaded(x, z) || mcc$aboveDeepLayer(y)) return 0;
-        BlockState offThread = far != null ? far : mcc$offThreadState(x, y, z);
-        return BlockBridge.legacyMeta(offThread != null ? offThread : lvl().getBlockState(mcc$readPos(x, y, z)));
+        LevelAccessor access = lvl();
+        BlockState far = mcc$farGenState(access, x, y, z);
+        if (far == null && unloaded(access, x, z) || mcc$aboveDeepLayer(y)) return 0;
+        BlockState offThread = far != null ? far : mcc$offThreadState(access, x, y, z);
+        return BlockBridge.legacyMeta(offThread != null ? offThread : access.getBlockState(mcc$readPos(x, y, z)));
     }
 
     /**
@@ -1054,6 +1067,11 @@ public class World implements IBlockAccess {
         return mcc$deepslateOre(level, state, p, inDeepPass() || level instanceof net.minecraft.server.level.WorldGenRegion);
     }
 
+    /** {@link #deepslateOre} for the accessor the caller already fetched (setBlock fetched it first thing). */
+    private BlockState deepslateOre(LevelAccessor level, BlockState state, BlockPos p) {
+        return mcc$deepslateOre(level, state, p, inDeepPass() || level instanceof net.minecraft.server.level.WorldGenRegion);
+    }
+
     /**
      * Keeps grass, podzol and mycelium {@code snowy} as the block above says while legacy code generates: a generation region makes no
      * neighbour shape updates, so a plant a legacy decorator put where a snow layer lay (snow is replaceable) left snowy grass under
@@ -1103,13 +1121,13 @@ public class World implements IBlockAccess {
             deferOutsideRegion(p, state, meta == 0 || !dev.modding.legacyconnector.core.LegacyTorchSupport.standing(state) ? -1 : -2);
             return false;
         }
-        if (mcc$splitDrops(x, y, z, p, state)) { // ore split between the normal and the deep pass
+        if (mcc$splitDrops(genLevel, x, y, z, p, state)) { // ore split between the normal and the deep pass
             dev.modding.legacyconnector.core.worldgen.GenAudit.write(dev.modding.legacyconnector.core.worldgen.GenAudit.Outcome.DROPPED_ORE_SPLIT);
             mcc$deepRefused(p, state);
             return false;
         }
         if (genDeep) DEEP_KEPT.set(Boolean.TRUE);
-        state = deepslateOre(state, p);
+        state = deepslateOre(genLevel, state, p);
         if (!dev.modding.legacyconnector.core.worldgen.InPlaceStructureGuard.allowWrite(genLevel, p, state)) {
             dev.modding.legacyconnector.core.worldgen.GenAudit.write(dev.modding.legacyconnector.core.worldgen.GenAudit.Outcome.DROPPED_STRUCTURE_GUARD);
             return false; // into a modern structure
@@ -1420,12 +1438,13 @@ public class World implements IBlockAccess {
         if (mcc$aboveDeepLayer(y)) return false;
         int under = mcc$underWorld(y);
         if (under != 0) return under == 2;
-        BlockState far = mcc$farGenState(x, y, z);
+        LevelAccessor access = lvl();
+        BlockState far = mcc$farGenState(access, x, y, z);
         // a chunk that is not ready is air, as for getBlock: the level would generate it on the server thread and wait (a world-tick
         // generator's cluster reaching past the generated chunks stood the server still for seconds each time a player moved)
-        if (far == null && unloaded(x, z)) return true;
-        BlockState offThread = far != null ? far : mcc$offThreadState(x, y, z);
-        BlockState state = offThread != null ? offThread : lvl().getBlockState(pos(x, y, z));
+        if (far == null && unloaded(access, x, z)) return true;
+        BlockState offThread = far != null ? far : mcc$offThreadState(access, x, y, z);
+        BlockState state = offThread != null ? offThread : access.getBlockState(pos(x, y, z));
         return state.isAir() && !mcc$bedrockFloor(x, y, z, state);
     }
 

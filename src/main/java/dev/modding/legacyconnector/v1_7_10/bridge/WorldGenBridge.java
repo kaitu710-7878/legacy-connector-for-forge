@@ -106,12 +106,47 @@ public final class WorldGenBridge {
         Random fmlRandom = new Random(chunkSeed);
         // ---- InPlaceStructureGuard: a call that builds into a modern structure is undone (see the class)
         World.mcc$setOreMode(oreMode(level, e));
+        long g0 = TIMING ? System.nanoTime() : 0;
         try {
             dev.modding.legacyconnector.core.worldgen.InPlaceStructureGuard.run(level, e.generator,
                     () -> dev.modding.legacyconnector.core.LegacyModLocks.generation(e.lock, level.getLevel(), chunkX, chunkZ, () -> e.generator.generate(fmlRandom, chunkX, chunkZ, world, GeneratorProviders1710.forLevel(level, DUMMY), world.getChunkProvider())));
+            if (TIMING) time(e.generator.getClass().getName(), System.nanoTime() - g0);
         } finally {
             World.mcc$setOreSplit(false);
         }
+    }
+
+    /** -Dlegacyconnector.genTiming=true: logs the time each legacy generator takes per chunk (a line every 20 s while chunks generate). */
+    private static final boolean TIMING = dev.modding.legacyconnector.core.flags.Flags.GEN_TIMING.on();
+    private static final java.util.Map<String, long[]> TIMES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicLong LAST_LOG = new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
+
+    /** Adds one call to the totals: {count, total ns, max ns} (see WorldGenBridge1122.time). */
+    static void time(String what, long nanos) {
+        long[] t = TIMES.computeIfAbsent(what, k -> new long[3]);
+        synchronized (t) {
+            t[0]++;
+            t[1] += nanos;
+            t[2] = Math.max(t[2], nanos);
+        }
+        long now = System.nanoTime();
+        long last = LAST_LOG.get();
+        if (now - last > 20_000_000_000L && LAST_LOG.compareAndSet(last, now)) logTimes();
+    }
+
+    private static void logTimes() {
+        StringBuilder sb = new StringBuilder();
+        TIMES.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue()[1], a.getValue()[1])).limit(10).forEach(en -> {
+            long[] t = en.getValue();
+            synchronized (t) {
+                sb.append(String.format("%n  %-70s %6d chunks, avg %7.2f ms, max %8.2f ms, total %8.1f ms", en.getKey(), t[0], t[1] / 1e6 / t[0], t[2] / 1e6, t[1] / 1e6));
+            }
+        });
+        LOG.info("1.7.10 world generator timing (slowest by total time):{}", sb);
+    }
+
+    static {
+        if (TIMING) Runtime.getRuntime().addShutdownHook(new Thread(WorldGenBridge::logTimes));
     }
 
     /** Whether the generator's deep layer runs here, so its ores in legacy y 0-63 are shared with it (World.mcc$splitDrops). */

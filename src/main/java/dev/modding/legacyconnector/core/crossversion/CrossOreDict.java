@@ -54,6 +54,7 @@ public final class CrossOreDict {
     public static void register(String family, java.util.function.BooleanSupplier active, Supplier<Map<String, ? extends List<?>>> registrations,
             java.util.function.Function<Object, Entry> toEntry) {
         SOURCES.add(new Source(family, active, registrations, toEntry));
+        SHARED.clear(); // a source arriving can change a family's answer
     }
 
     /** Called by a version's registerOre: the other versions see the new entry on their next lookup. */
@@ -71,12 +72,17 @@ public final class CrossOreDict {
         return ALL.get();
     }
 
+    /** Answers of {@link #shared}, invalidated by {@link #register} (asked on every ore lookup; JEI reloads walk thousands). */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> SHARED = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** True when another version than {@code family} has an ore dictionary (lookups need not ask otherwise). */
     public static boolean shared(String family) {
         if (!CrossVersion.enabled()) return false;
         CrossVersion.installAll();
-        for (Source s : SOURCES) if (!s.family.equals(family) && s.active.getAsBoolean()) return true;
-        return false;
+        return SHARED.computeIfAbsent(family, f -> {
+            for (Source s : SOURCES) if (!s.family.equals(f) && s.active.getAsBoolean()) return true;
+            return false;
+        });
     }
 
     /** What the other versions registered under {@code name}. */
