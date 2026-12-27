@@ -1,5 +1,17 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc17
+
+### English
+- Fixed transient wrong-texture / cutout corruption on legacy entities (e.g. Scape and Run: Parasites Beckon stages and other SRP mobs) occurring ~5–15 seconds after joining a world during the post-join data pack reload:
+  - `GeneratedPack.building()` previously used a process-wide `AtomicInteger` incremented for both `SERVER_DATA` and `CLIENT_RESOURCES` pack builds. When the server thread rebuilt data packs after world join (e.g. due to recipe changes), the client render thread saw `GeneratedPack.building() == true` and silently skipped every legacy `TextureManager.bindTexture` / `RenderContext.bindTexture` call for the duration of the build, causing entities (and emissive layers such as `LayerGlowing`) to draw with whatever stale texture remained bound.
+  - Scoped `GeneratedPack.building()` to a per-thread `ThreadLocal<Integer>` and limited it strictly to `PackType.CLIENT_RESOURCES` builds (and `whileBuilding` for early `TextureStitchEvent.Pre`), so background server/worker data pack reloads never interfere with client entity texture binding.
+
+### 日本語
+- ワールドログインから数秒〜十数秒後に発生するデータパック再読み込みのタイミングで、レガシーエンティティ（Scape and Run: Parasites のベコン各ステージを含む全 SRP モデル等）に別テクスチャが誤適用・透過抜けするレンダリングエラーを修正：
+  - `GeneratedPack.building()` が全スレッド共有の `AtomicInteger` で管理され、かつ `PackType.SERVER_DATA` の構築時にもインクリメントされていたため、ワールドログイン直後のレシピ変更等によるサーバー側データパック再構築中にクライアントのレンダー側でも `GeneratedPack.building() == true` と判定され、その間すべてのレガシー `TextureManager.bindTexture` / `RenderContext.bindTexture` 呼び出しが無視されていました（その結果、直前にバインドされていた無関係なテクスチャが本体および発光レイヤー `LayerGlowing` に貼り付いていました）。
+  - `GeneratedPack.building()` をスレッド固有の `ThreadLocal<Integer>` に変更し、さらに `PackType.CLIENT_RESOURCES` 構築時（および `whileBuilding` による `TextureStitchEvent.Pre` 実行時）のみ有効になるよう限定することで、サーバースレッドやワーカースレッドでのデータパック再構築がクライアントのテクスチャバインドを阻害しないよう修正しました。
+
 ## 1.0.0-rc16
 
 ### English

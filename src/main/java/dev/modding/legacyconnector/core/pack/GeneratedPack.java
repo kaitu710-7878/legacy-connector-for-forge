@@ -55,7 +55,9 @@ public final class GeneratedPack implements PackResources {
         }
         List<Contributor> all = new java.util.ArrayList<>(recipes ? RECIPE_CONTRIBUTORS : CONTRIBUTORS);
         if (!recipes) all.addAll(LATE_CONTRIBUTORS);
-        BUILDING.incrementAndGet();
+        boolean clientPack = type == PackType.CLIENT_RESOURCES;
+        int prevDepth = clientPack ? buildingDepth() : 0;
+        if (clientPack) BUILDING.set(prevDepth + 1);
         StringBuilder slow = new StringBuilder();
         long started = System.nanoTime();
         try {
@@ -70,7 +72,10 @@ public final class GeneratedPack implements PackResources {
                 if (ms >= 100) slow.append(' ').append(contributorName(c)).append('=').append(ms);
             }
         } finally {
-            BUILDING.decrementAndGet();
+            if (clientPack) {
+                if (prevDepth == 0) BUILDING.remove();
+                else BUILDING.set(prevDepth);
+            }
         }
         if (type == PackType.CLIENT_RESOURCES && !recipes) {
             addLegacyAtlasFolders(files);
@@ -222,19 +227,32 @@ public final class GeneratedPack implements PackResources {
     }
 
     private static final boolean SPILL = dev.modding.legacyconnector.core.LegacyConfig.perfPackSpill();
-    private static final java.util.concurrent.atomic.AtomicInteger BUILDING = new java.util.concurrent.atomic.AtomicInteger();
+    /**
+     * Nesting depth of client resource pack builds (and early {@code TextureStitchEvent.Pre} runs) on the current thread.
+     * Scoped per-thread and to {@link PackType#CLIENT_RESOURCES} only, so a background server-thread or worker-thread data pack
+     * reload (such as a post-join recipe reload) never causes the client render thread to drop legacy {@code bindTexture} calls.
+     */
+    private static final ThreadLocal<Integer> BUILDING = new ThreadLocal<>();
 
     public static boolean building() {
-        return BUILDING.get() > 0;
+        Integer depth = BUILDING.get();
+        return depth != null && depth > 0;
     }
 
     public static void whileBuilding(Runnable action) {
-        BUILDING.incrementAndGet();
+        int prev = buildingDepth();
+        BUILDING.set(prev + 1);
         try {
             action.run();
         } finally {
-            BUILDING.decrementAndGet();
+            if (prev == 0) BUILDING.remove();
+            else BUILDING.set(prev);
         }
+    }
+
+    private static int buildingDepth() {
+        Integer depth = BUILDING.get();
+        return depth == null ? 0 : depth;
     }
 
     public static void addContributor(Contributor c) {
