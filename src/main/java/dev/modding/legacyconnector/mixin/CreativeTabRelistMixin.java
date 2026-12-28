@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code displayAllReleventItems}); a legacy tab selected on the modern screen is built again before the screen reads its items
  * ({@link CoremodSitesClientGui#relistIfLegacyTab}). Modern tabs keep their cached contents.
  */
-@Mixin(CreativeModeInventoryScreen.class)
+@Mixin(value = CreativeModeInventoryScreen.class, priority = 1500)
 public abstract class CreativeTabRelistMixin {
-    @Inject(method = "selectTab(Lnet/minecraft/world/item/CreativeModeTab;)V", at = @At("HEAD"))
+    @Inject(method = "selectTab(Lnet/minecraft/world/item/CreativeModeTab;)V", at = @At("HEAD"), require = 0)
     private void legacyconnector$relistLegacyTab(CreativeModeTab tab, CallbackInfo ci) {
         CoremodSitesClientGui.relistIfLegacyTab(tab);
     }

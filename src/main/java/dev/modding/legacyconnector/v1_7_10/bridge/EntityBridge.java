@@ -115,6 +115,21 @@ public final class EntityBridge {
     /** The modern entities whose view this thread is constructing. */
     private static final ThreadLocal<java.util.Set<net.minecraft.world.entity.Entity>> CREATING =
             ThreadLocal.withInitial(() -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+    /** Views constructed on this thread whose {@code EntityConstructing} / {@code readSaved} hooks are currently running. */
+    private static final ThreadLocal<java.util.Map<net.minecraft.world.entity.Entity, Entity>> INITIALIZING =
+            ThreadLocal.withInitial(java.util.IdentityHashMap::new);
+    private static final java.util.concurrent.locks.ReentrantLock[] VIEW_STRIPES = createStripes();
+
+    private static java.util.concurrent.locks.ReentrantLock[] createStripes() {
+        var locks = new java.util.concurrent.locks.ReentrantLock[64];
+        for (int i = 0; i < locks.length; i++) locks[i] = new java.util.concurrent.locks.ReentrantLock();
+        return locks;
+    }
+
+    private static java.util.concurrent.locks.ReentrantLock stripeFor(net.minecraft.world.entity.Entity modern) {
+        int h = System.identityHashCode(modern);
+        return VIEW_STRIPES[(h ^ (h >>> 16)) & (VIEW_STRIPES.length - 1)];
+    }
 
     public static Entity wrap(net.minecraft.world.entity.Entity modern) {
         if (modern == null) return null;
@@ -130,22 +145,50 @@ public final class EntityBridge {
             remember(modern, view);
             return view;
         }
-        // while its view is being constructed the entity has none yet: 1.7.10 code run by the constructor (a coremod's constructor insertion,
-        // CoremodConstructorTails) saw the object only as `this`, never through the game (Minecraft.thePlayer was set after the player was
-        // constructed; Smart Moving resets its options when it is still null), and a lookup here would construct another view, endlessly
-        var creating = CREATING.get();
-        if (!creating.add(modern)) return null;
+        Entity inFlight = INITIALIZING.get().get(modern);
+        if (inFlight != null) return inFlight;
+        if (CREATING.get().contains(modern)) return null;
+
+        var stripe = stripeFor(modern);
+        boolean locked = false;
         try {
-            view = create(modern);
-        } finally {
-            creating.remove(modern);
+            locked = stripe.tryLock(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
-        VIEWS.put(modern, view);
-        remember(modern, view);
-        // Legacy fired EntityConstructing for every entity; mods attach attributes and extended properties here.
-        view.mcc$fireConstructing();
-        readSaved(view, modern);
-        return view;
+        try {
+            view = VIEWS.get(modern);
+            if (view != null) {
+                remember(modern, view);
+                return view;
+            }
+            inFlight = INITIALIZING.get().get(modern);
+            if (inFlight != null) return inFlight;
+            // while its view is being constructed the entity has none yet: 1.7.10 code run by the constructor (a coremod's constructor insertion,
+            // CoremodConstructorTails) saw the object only as `this`, never through the game (Minecraft.thePlayer was set after the player was
+            // constructed; Smart Moving resets its options when it is still null), and a lookup here would construct another view, endlessly
+            var creating = CREATING.get();
+            if (!creating.add(modern)) return null;
+            try {
+                view = create(modern);
+            } finally {
+                creating.remove(modern);
+            }
+            var init = INITIALIZING.get();
+            init.put(modern, view);
+            try {
+                // Legacy fired EntityConstructing for every entity; mods attach attributes and extended properties here.
+                view.mcc$fireConstructing();
+                readSaved(view, modern);
+                VIEWS.put(modern, view);
+                remember(modern, view);
+            } finally {
+                init.remove(modern);
+            }
+            return view;
+        } finally {
+            if (locked) stripe.unlock();
+        }
     }
 
     /** Gives a view the extended properties kept in the persistent data; asked also when they saved nothing (mods set their defaults there). */

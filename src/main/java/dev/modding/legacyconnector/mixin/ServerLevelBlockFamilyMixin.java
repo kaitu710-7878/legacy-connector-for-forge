@@ -15,15 +15,15 @@ import org.spongepowered.asm.mixin.injection.At;
  * block, and a metadata change can move the state to another of them before the tick runs. 1.7.10 compared the legacy block
  * ({@code Block.isEqualTo}), so any block of the same legacy block counts. Other blocks are unaffected.
  */
-@Mixin(ServerLevel.class)
+@Mixin(value = ServerLevel.class, priority = 1500)
 public abstract class ServerLevelBlockFamilyMixin {
-    @WrapOperation(method = "tickBlock", at = @At(value = "INVOKE",
+    @WrapOperation(method = "tickBlock", require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/block/state/BlockState;is(Lnet/minecraft/world/level/block/Block;)Z"))
     private boolean legacyconnector$tickFamily(BlockState state, Block block, Operation<Boolean> original) {
         return original.call(state, block) || LegacyBlockAdapter.sameFamily(state.getBlock(), block);
     }
 
-    @WrapOperation(method = "doBlockEvent", at = @At(value = "INVOKE",
+    @WrapOperation(method = "doBlockEvent", require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/block/state/BlockState;is(Lnet/minecraft/world/level/block/Block;)Z"))
     private boolean legacyconnector$eventFamily(BlockState state, Block block, Operation<Boolean> original) {
         return original.call(state, block) || LegacyBlockAdapter.sameFamily(state.getBlock(), block);

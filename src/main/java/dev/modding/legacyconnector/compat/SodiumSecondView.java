@@ -17,24 +17,45 @@ import net.minecraft.client.renderer.culling.Frustum;
  * 0.8 has them, {@link #begin} returns null and nothing changes.
  */
 public final class SodiumSecondView {
-    private static final String RENDERER = "net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer";
-    private static final String MANAGER = "net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager";
-    private static final String VIEWPORT = "net.caffeinemc.mods.sodium.client.render.viewport.Viewport";
+    private static final String[] PACKAGES = {
+            "me.jellysquid.mods.sodium",
+            "net.caffeinemc.mods.sodium"
+    };
+    private static final String[] MOD_IDS = {"embeddium", "sodium", "rubidium", "xenon"};
 
     private static volatile boolean resolved;
     private static Method instanceNullable, createViewport, update, finalizeLists, updateChunks, markGraphDirty, needsUpdate, sectionAt;
+    private static boolean updateTakesFrame, updateChunksTakesBool;
+    private static int syntheticFrame = 1_000_000;
     private static Field manager;
     private static boolean failureLogged;
-    /** Sodium's chunk tracker of a level and its call for a chunk that arrived; {@code HAS_BLOCK_DATA} is its flag for the blocks (2 is the light). */
+    /** Sodium/Embeddium's chunk tracker of a level and its call for a chunk that arrived; {@code HAS_BLOCK_DATA} is its flag for the blocks (2 is the light). */
     private static Method trackerOf, chunkAdded;
-    private static boolean trackerResolved;
+    private static volatile boolean trackerResolved;
     private static final int HAS_BLOCK_DATA = 1;
 
     private SodiumSecondView() {}
 
+    private static void invokeUpdate(Object rsm, Camera camera, Object viewport) throws ReflectiveOperationException {
+        if (updateTakesFrame) {
+            update.invoke(rsm, camera, viewport, ++syntheticFrame, false);
+        } else {
+            update.invoke(rsm, camera, viewport, false);
+        }
+    }
+
+    private static void invokeUpdateChunks(Object rsm) throws ReflectiveOperationException {
+        if (updateChunks == null) return;
+        if (updateChunksTakesBool) {
+            updateChunks.invoke(rsm, false);
+        } else {
+            updateChunks.invoke(rsm);
+        }
+    }
+
     /**
-     * Sodium's render lists for {@code camera} seen through {@code frustum}, for the frame drawn next. Returns the action that restores the
-     * main view's lists, or null when Sodium is not installed or could not be prepared (then the frame draws Sodium's main lists).
+     * Sodium/Embeddium's render lists for {@code camera} seen through {@code frustum}, for the frame drawn next. Returns the action that restores the
+     * main view's lists, or null when Sodium/Embeddium is not installed or could not be prepared (then the frame draws the main lists).
      */
     public static Runnable begin(Camera camera, Frustum frustum) {
         if (!resolved) resolve();
@@ -57,9 +78,9 @@ public final class SodiumSecondView {
             };
             try {
                 markGraphDirty.invoke(rsm);
-                update.invoke(rsm, camera, viewport, false);
-                updateChunks.invoke(rsm, false);
-                finalizeLists.invoke(rsm, viewport);
+                invokeUpdate(rsm, camera, viewport);
+                invokeUpdateChunks(rsm);
+                if (finalizeLists != null) finalizeLists.invoke(rsm, viewport);
             } catch (ReflectiveOperationException | RuntimeException e) {
                 restore.run();
                 throw e;
@@ -72,8 +93,8 @@ public final class SodiumSecondView {
     }
 
     /**
-     * The shadow pass of a shader pack inside a second view: Iris sets the level renderer up again with the shadow map's own frustum, and keeps a
-     * second set of Sodium's lists for it that only that setup fills. The view skips the setup, so its shadow map would be drawn from the sections
+     * The shadow pass of a shader pack inside a second view: Iris/Oculus sets the level renderer up again with the shadow map's own frustum, and keeps a
+     * second set of Sodium/Embeddium's lists for it that only that setup fills. The view skips the setup, so its shadow map would be drawn from the sections
      * the main view's shadow pass had chosen. Builds the lists for this pass; nothing outside a shadow pass.
      */
     public static void shadowPass(Camera camera, Frustum frustum) {
@@ -85,9 +106,9 @@ public final class SodiumSecondView {
             Method viewportOf = createViewport != null ? createViewport : frustum.getClass().getMethod("sodium$createViewport");
             Object viewport = viewportOf.invoke(frustum);
             markGraphDirty.invoke(rsm);
-            needsUpdate.invoke(rsm); // Iris hears here that its shadow lists are out of date
-            update.invoke(rsm, camera, viewport, false);
-            finalizeLists.invoke(rsm, viewport);
+            needsUpdate.invoke(rsm); // Iris/Oculus hears here that its shadow lists are out of date
+            invokeUpdate(rsm, camera, viewport);
+            if (finalizeLists != null) finalizeLists.invoke(rsm, viewport);
         } catch (ReflectiveOperationException | RuntimeException e) {
             logOnce(e);
         }
@@ -109,26 +130,64 @@ public final class SodiumSecondView {
         }
     }
 
-    /** Sodium draws the terrain, from section lists of its own. */
+    /** Sodium/Embeddium draws the terrain, from section lists of its own. */
     public static boolean renders() {
         if (!resolved) resolve();
         return instanceNullable != null;
     }
 
+    private static boolean anySodiumModLoaded() {
+        try {
+            var list = net.minecraftforge.fml.ModList.get();
+            if (list == null) return false;
+            for (String id : MOD_IDS) {
+                if (list.isLoaded(id)) return true;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        return false;
+    }
+
+    private static Class<?> findSodiumClass(ClassLoader loader, String suffix) throws ClassNotFoundException {
+        ClassNotFoundException last = null;
+        for (String pkg : PACKAGES) {
+            try {
+                return Class.forName(pkg + suffix, false, loader);
+            } catch (ClassNotFoundException e) {
+                last = e;
+            }
+        }
+        throw last != null ? last : new ClassNotFoundException(suffix);
+    }
+
     private static synchronized void resolve() {
         if (resolved) return;
         try {
-            if (!net.minecraftforge.fml.ModList.get().isLoaded("sodium")) return;
+            if (!anySodiumModLoaded()) return;
             ClassLoader loader = Thread.currentThread().getContextClassLoader();
-            Class<?> renderer = Class.forName(RENDERER, false, loader);
-            Class<?> rsm = Class.forName(MANAGER, false, loader);
-            Class<?> viewport = Class.forName(VIEWPORT, false, loader);
+            Class<?> renderer = findSodiumClass(loader, ".client.render.SodiumWorldRenderer");
+            Class<?> rsm = findSodiumClass(loader, ".client.render.chunk.RenderSectionManager");
+            Class<?> viewport = findSodiumClass(loader, ".client.render.viewport.Viewport");
             Method inst = renderer.getMethod("instanceNullable");
             Field mgr = renderer.getDeclaredField("renderSectionManager");
             mgr.setAccessible(true);
-            Method upd = rsm.getMethod("update", Camera.class, viewport, boolean.class);
-            Method fin = rsm.getMethod("finalizeRenderLists", viewport);
-            Method chunks = rsm.getMethod("updateChunks", boolean.class);
+            Method upd;
+            boolean takesFrame = false;
+            try {
+                upd = rsm.getMethod("update", Camera.class, viewport, boolean.class);
+            } catch (NoSuchMethodException e) {
+                upd = rsm.getMethod("update", Camera.class, viewport, int.class, boolean.class);
+                takesFrame = true;
+            }
+            Method fin = optional(rsm, "finalizeRenderLists", viewport);
+            Method chunks;
+            boolean chunksBool = false;
+            try {
+                chunks = rsm.getMethod("updateChunks", boolean.class);
+                chunksBool = true;
+            } catch (NoSuchMethodException e) {
+                chunks = optional(rsm, "updateChunks");
+            }
             Method dirty = rsm.getMethod("markGraphDirty");
             try {
                 createViewport = Frustum.class.getMethod("sodium$createViewport");
@@ -137,8 +196,10 @@ public final class SodiumSecondView {
             }
             manager = mgr;
             update = upd;
+            updateTakesFrame = takesFrame;
             finalizeLists = fin;
             updateChunks = chunks;
+            updateChunksTakesBool = chunksBool;
             markGraphDirty = dirty;
             needsUpdate = optional(rsm, "needsUpdate");
             sectionAt = optional(rsm, "getRenderSection", int.class, int.class, int.class);
@@ -152,19 +213,27 @@ public final class SodiumSecondView {
     }
 
     /**
-     * A chunk the client took in outside its own range: Sodium hears of a chunk inside the game's packet method, which does not run for it, and
+     * A chunk the client took in outside its own range: Sodium/Embeddium hears of a chunk inside the game's packet method, which does not run for it, and
      * builds sections only for chunks it heard of. It learns of the chunk's light and its unload where it always does.
      */
     public static void chunkTaken(net.minecraft.client.multiplayer.ClientLevel level, int x, int z) {
         if (!trackerResolved) {
-            trackerResolved = true;
-            try {
-                Class<?> holder = Class.forName("net.caffeinemc.mods.sodium.client.render.chunk.map.ChunkTrackerHolder");
-                Method get = holder.getMethod("get", net.minecraft.client.multiplayer.ClientLevel.class);
-                chunkAdded = get.getReturnType().getMethod("onChunkStatusAdded", int.class, int.class, int.class);
-                trackerOf = get;
-            } catch (ReflectiveOperationException | LinkageError e) {
-                trackerOf = null; // no Sodium, or one that keeps its chunks another way: the far view draws them itself
+            synchronized (SodiumSecondView.class) {
+                if (!trackerResolved) {
+                    try {
+                        if (anySodiumModLoaded()) {
+                            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+                            Class<?> holder = findSodiumClass(loader, ".client.render.chunk.map.ChunkTrackerHolder");
+                            Method get = holder.getMethod("get", net.minecraft.client.multiplayer.ClientLevel.class);
+                            chunkAdded = get.getReturnType().getMethod("onChunkStatusAdded", int.class, int.class, int.class);
+                            trackerOf = get;
+                        }
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                        trackerOf = null; // no Sodium/Embeddium, or one that keeps its chunks another way
+                    } finally {
+                        trackerResolved = true;
+                    }
+                }
             }
         }
         if (trackerOf == null) return;

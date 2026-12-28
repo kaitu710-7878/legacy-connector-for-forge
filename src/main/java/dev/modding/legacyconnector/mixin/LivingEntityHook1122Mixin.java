@@ -25,22 +25,22 @@ import org.spongepowered.asm.mixin.Mixin;
  * Coremod hook sites (generic, {@code CoremodSitesMore1122.ELYTRA_FLAG}, {@code ELYTRA_STACK}, {@code ELYTRA_UPDATE}, {@code TELEPORT_ALLOWED}, {@code ITEM_USE_FINISHED}, {@code ARMOR_PIECE_HIDDEN}): 1.12.2 coremods answer the elytra flag and the stack worn as an elytra, call a hook before the elytra update and when an item use finishes, send a random teleport back, and leave worn armour pieces out of the armour cover. A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(LivingEntity.class)
+@Mixin(value = LivingEntity.class, priority = 1500)
 public abstract class LivingEntityHook1122Mixin {
     // The effect has already been installed or merged. Apply duration changes before sending the update packet.
     @Inject(method = "addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onEffectAdded(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)V"))
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onEffectAdded(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)V"), require = 0)
     private void legacyconnector$effectAdded(MobEffectInstance effect, Entity source, CallbackInfoReturnable<Boolean> cir) {
         CoremodSitesMore1122.effectApplied((LivingEntity) (Object) this, effect, false);
     }
 
     @Inject(method = "addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onEffectUpdated(Lnet/minecraft/world/effect/MobEffectInstance;ZLnet/minecraft/world/entity/Entity;)V"))
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onEffectUpdated(Lnet/minecraft/world/effect/MobEffectInstance;ZLnet/minecraft/world/entity/Entity;)V"), require = 0)
     private void legacyconnector$effectMerged(MobEffectInstance effect, Entity source, CallbackInfoReturnable<Boolean> cir) {
         CoremodSitesMore1122.effectApplied((LivingEntity) (Object) this, effect, true);
     }
 
-    @ModifyReturnValue(method = "getWaterSlowDown", at = @At("RETURN"))
+    @ModifyReturnValue(method = "getWaterSlowDown", at = @At("RETURN"), require = 0)
     private float legacyconnector$waterDrag(float value) {
         var hook = CoremodSitesMore1122.WATER_DRAG;
         if (!hook.active()) return value;
@@ -48,12 +48,12 @@ public abstract class LivingEntityHook1122Mixin {
         return entity == null ? value : (float) hook.modify(0, value, entity);
     }
 
-    @Inject(method = "updateFallFlying", at = @At("HEAD"))
+    @Inject(method = "updateFallFlying", at = @At("HEAD"), require = 0)
     private void legacyconnector$beforeFlight(CallbackInfo ci) {
         CoremodSitesMore1122.entityFires(CoremodSitesMore1122.ELYTRA_PRE, (LivingEntity) (Object) this);
     }
 
-    @Inject(method = "updateFallFlying", at = @At("RETURN"))
+    @Inject(method = "updateFallFlying", at = @At("RETURN"), require = 0)
     private void legacyconnector$afterFlight(CallbackInfo ci) {
         CoremodSitesMore1122.entityFires(CoremodSitesMore1122.ELYTRA_POST, (LivingEntity) (Object) this);
     }

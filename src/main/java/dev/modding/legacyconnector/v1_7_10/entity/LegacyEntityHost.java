@@ -134,18 +134,21 @@ public class LegacyEntityHost extends net.minecraft.world.entity.Entity implemen
             if (!level().isClientSide()) discard();
             return;
         }
-        // 1.7.10 removed a hook whose angler was gone (EntityFishHook.onUpdate); a mod's own onUpdate reads the angler without a check
-        if (!level().isClientSide() && LegacyHookState.anglerless(legacy)) {
-            discard();
-            return;
-        }
-        try {
-            legacy.onUpdate();
-            failedTicks = 0;
-        } catch (RuntimeException | LinkageError e) {
-            if (LegacyHosts.tickFailed(this, legacy.getClass(), e, ++failedTicks)) discard();
-        }
-        parts.follow();
+        var ticking = legacy;
+        dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), ticking, () -> {
+            // 1.7.10 removed a hook whose angler was gone (EntityFishHook.onUpdate); a mod's own onUpdate reads the angler without a check
+            if (!level().isClientSide() && LegacyHookState.anglerless(ticking)) {
+                discard();
+                return;
+            }
+            try {
+                ticking.onUpdate();
+                failedTicks = 0;
+            } catch (RuntimeException | LinkageError e) {
+                if (LegacyHosts.tickFailed(this, ticking.getClass(), e, ++failedTicks)) discard();
+            }
+            parts.follow();
+        });
     }
 
     private int failedTicks;
@@ -177,8 +180,9 @@ public class LegacyEntityHost extends net.minecraft.world.entity.Entity implemen
 
     @Override
     public void baseTick() {
-        if (legacy == null) super.baseTick();
-        else legacy.onEntityUpdate();
+        var current = legacy;
+        if (current == null) super.baseTick();
+        else dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), current, current::onEntityUpdate);
     }
 
     @Override

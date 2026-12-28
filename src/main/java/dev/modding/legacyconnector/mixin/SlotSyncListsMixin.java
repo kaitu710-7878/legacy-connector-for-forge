@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * grown to the slot count, with empty stacks as {@code addSlot} would have put there, before vanilla indexes them. A menu whose slots all came
  * through {@code addSlot} costs one size compare.
  */
-@Mixin(AbstractContainerMenu.class)
+@Mixin(value = AbstractContainerMenu.class, priority = 1500)
 abstract class SlotSyncListsMixin {
     @Shadow @Final public NonNullList<Slot> slots;
     @Shadow @Final private NonNullList<ItemStack> lastSlots;
@@ -32,12 +32,12 @@ abstract class SlotSyncListsMixin {
         while (remoteSlots.size() < n) remoteSlots.add(ItemStack.EMPTY);
     }
 
-    @Inject(method = {"sendAllDataToRemote", "broadcastChanges", "broadcastFullState"}, at = @At("HEAD"))
+    @Inject(method = {"sendAllDataToRemote", "broadcastChanges", "broadcastFullState"}, at = @At("HEAD"), require = 0)
     private void mcc$growBeforeSync(CallbackInfo ci) {
         mcc$growSyncLists();
     }
 
-    @Inject(method = {"setRemoteSlot", "setRemoteSlotNoCopy"}, at = @At("HEAD"))
+    @Inject(method = {"setRemoteSlot", "setRemoteSlotNoCopy"}, at = @At("HEAD"), require = 0)
     private void mcc$growBeforeRemoteSlot(int slot, ItemStack stack, CallbackInfo ci) {
         mcc$growSyncLists();
     }

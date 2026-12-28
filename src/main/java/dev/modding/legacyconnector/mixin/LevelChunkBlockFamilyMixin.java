@@ -15,9 +15,9 @@ import org.spongepowered.asm.mixin.injection.At;
  * {@code BlockFlattening1710}) can move the state between two modern blocks of the same legacy block: the tile entity stays, as it
  * did in 1.7.10 and as it does on the server. Only the first {@code is} call (that removal check) is wrapped.
  */
-@Mixin(LevelChunk.class)
+@Mixin(value = LevelChunk.class, priority = 1500)
 public abstract class LevelChunkBlockFamilyMixin {
-    @WrapOperation(method = "setBlockState", at = @At(value = "INVOKE",
+    @WrapOperation(method = "setBlockState", require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/block/state/BlockState;is(Lnet/minecraft/world/level/block/Block;)Z", ordinal = 0))
     private boolean legacyconnector$keepFamilyBlockEntity(BlockState state, Block block, Operation<Boolean> original) {
         return original.call(state, block) || LegacyBlockAdapter.sameFamily(state.getBlock(), block);

@@ -22,6 +22,8 @@
     "BetterQuestingStencilBootstrapMixin",
     "RocketnauticsStarPlasmaMixin",
     "AurorasIrisStateMixin",
+    "EmbeddiumMeshingHeldFluidMixin",
+    "EmbeddiumSliceHeldFluidMixin",
     "SodiumMeshingHeldFluidMixin",
     "SodiumSliceHeldFluidMixin",
     "SodiumExpFogMixin",

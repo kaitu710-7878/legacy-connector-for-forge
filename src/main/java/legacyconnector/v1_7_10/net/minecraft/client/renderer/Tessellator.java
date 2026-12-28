@@ -19,10 +19,24 @@ public class Tessellator {
     public static final java.nio.ShortBuffer shortBuffer = byteBuffer.asShortBuffer();
     private static final ThreadLocal<Tessellator> LOCAL = new ThreadLocal<>();
 
-    /** {@code Tessellator.instance} as legacy code reads it: this thread's own Tessellator once it has one, else the render thread's. */
+    /** {@code Tessellator.instance} as legacy code reads it: this thread's own Tessellator once bound or off the render thread, else the render thread's. */
     public static Tessellator mcc$get$instance() {
         Tessellator own = LOCAL.get();
-        return own != null ? own : instance;
+        if (own != null) return own;
+        if (!onMainOrUninitRenderThread()) {
+            own = new Tessellator();
+            LOCAL.set(own);
+            return own;
+        }
+        return instance;
+    }
+
+    private static boolean onMainOrUninitRenderThread() {
+        try {
+            return com.mojang.blaze3d.systems.RenderSystem.isOnRenderThreadOrInit();
+        } catch (RuntimeException | LinkageError e) {
+            return true;
+        }
     }
 
     /** Gives the calling thread (a chunk-meshing thread about to capture a block renderer) a Tessellator of its own; idempotent. */

@@ -182,10 +182,24 @@ public final class IrisState {
         }
     }
 
+    private static Class<?> firstClass(String... names) throws ClassNotFoundException {
+        ClassNotFoundException last = null;
+        for (String name : names) {
+            try {
+                return Class.forName(name);
+            } catch (ClassNotFoundException e) {
+                last = e;
+            }
+        }
+        throw last != null ? last : new ClassNotFoundException();
+    }
+
     private static synchronized void resolveGroups() {
         if (groupsResolved) return;
         try {
-            Class<?> c = Class.forName("net.irisshaders.batchedentityrendering.impl.Groupable");
+            Class<?> c = firstClass(
+                    "net.irisshaders.batchedentityrendering.impl.Groupable",
+                    "net.coderbot.batchedentityrendering.impl.Groupable");
             MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             maybeStartGroup = lookup.findVirtual(c, "maybeStartGroup", MethodType.methodType(boolean.class));
             endGroup = lookup.findVirtual(c, "endGroup", MethodType.methodType(void.class));
@@ -194,7 +208,9 @@ public final class IrisState {
             groupable = null;
         }
         try {
-            Class<?> c = Class.forName("net.irisshaders.iris.layer.BufferSourceWrapper");
+            Class<?> c = firstClass(
+                    "net.irisshaders.iris.layer.BufferSourceWrapper",
+                    "net.coderbot.iris.layer.BufferSourceWrapper");
             original = MethodHandles.publicLookup().findVirtual(c, "getOriginal",
                     MethodType.methodType(net.minecraft.client.renderer.MultiBufferSource.class));
             wrapper = c;
@@ -218,7 +234,7 @@ public final class IrisState {
     private static synchronized void resolve() {
         if (resolved) return;
         try {
-            Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            Class<?> api = firstClass("net.irisshaders.iris.api.v0.IrisApi", "net.coderbot.iris.api.v0.IrisApi");
             Object instance = api.getMethod("getInstance").invoke(null);
             MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             inUse = lookup.findVirtual(api, "isShaderPackInUse", MethodType.methodType(boolean.class)).bindTo(instance);
@@ -227,18 +243,30 @@ public final class IrisState {
             } catch (ReflectiveOperationException e) {
                 shadowPass = null;
             }
+            Class<?> irisMain = null;
             try {
-                currentPack = lookup.findStatic(Class.forName("net.irisshaders.iris.Iris"), "getCurrentPack", MethodType.methodType(java.util.Optional.class));
+                irisMain = firstClass("net.irisshaders.iris.Iris", "net.coderbot.iris.Iris");
+                currentPack = lookup.findStatic(irisMain, "getCurrentPack", MethodType.methodType(java.util.Optional.class));
             } catch (Throwable e) {
                 currentPack = null;
             }
             try {
-                Class<?> managerClass = Class.forName("net.irisshaders.iris.pipeline.PipelineManager");
-                Class<?> pipeline = Class.forName("net.irisshaders.iris.pipeline.ShaderRenderingPipeline");
-                MethodHandle manager = lookup.findStatic(Class.forName("net.irisshaders.iris.Iris"), "getPipelineManager", MethodType.methodType(managerClass))
+                if (irisMain == null) irisMain = firstClass("net.irisshaders.iris.Iris", "net.coderbot.iris.Iris");
+                Class<?> managerClass = firstClass(
+                        "net.irisshaders.iris.pipeline.PipelineManager",
+                        "net.coderbot.iris.pipeline.PipelineManager");
+                Class<?> worldPipeline = firstClass(
+                        "net.irisshaders.iris.pipeline.WorldRenderingPipeline",
+                        "net.coderbot.iris.pipeline.WorldRenderingPipeline");
+                Class<?> pipeline = firstClass(
+                        "net.irisshaders.iris.pipeline.ShaderRenderingPipeline",
+                        "net.coderbot.iris.pipeline.ShaderRenderingPipeline",
+                        "net.coderbot.iris.pipeline.newshader.NewWorldRenderingPipeline",
+                        worldPipeline.getName());
+                MethodHandle manager = lookup.findStatic(irisMain, "getPipelineManager", MethodType.methodType(managerClass))
                         .asType(MethodType.methodType(Object.class));
                 MethodHandle nullable = lookup.findVirtual(managerClass, "getPipelineNullable",
-                        MethodType.methodType(Class.forName("net.irisshaders.iris.pipeline.WorldRenderingPipeline")))
+                        MethodType.methodType(worldPipeline))
                         .asType(MethodType.methodType(Object.class, Object.class));
                 MethodHandle overrides = lookup.findVirtual(pipeline, "shouldOverrideShaders", MethodType.methodType(boolean.class))
                         .asType(MethodType.methodType(boolean.class, Object.class));
@@ -247,22 +275,29 @@ public final class IrisState {
                 pipelineNullable = nullable;
                 overridesShaders = overrides;
             } catch (Throwable e) {
-                pipelineManager = null; // another Iris: overridingShaders() answers as compatPack()
+                pipelineManager = null; // another Iris/Oculus: overridingShaders() answers as compatPack()
             }
         } catch (Throwable t) {
-            inUse = null; // no Iris
+            inUse = null; // no Iris / Oculus
             shadowPass = null;
         }
         try {
+            Class<?> immediate = firstClass(
+                    "net.irisshaders.iris.vertices.ImmediateState",
+                    "net.coderbot.iris.vertices.ImmediateState");
             @SuppressWarnings("unchecked")
-            ThreadLocal<Boolean> skip = (ThreadLocal<Boolean>) Class.forName("net.irisshaders.iris.vertices.ImmediateState").getField("skipExtension").get(null);
+            ThreadLocal<Boolean> skip = (ThreadLocal<Boolean>) immediate.getField("skipExtension").get(null);
             skipExtension = skip;
         } catch (Throwable t) {
-            skipExtension = null; // no Iris, or it no longer widens formats this way
+            skipExtension = null; // no Iris/Oculus, or it no longer widens formats this way
         }
         try {
-            Class<?> holder = Class.forName("net.irisshaders.batchedentityrendering.impl.BlendingStateHolder");
-            Class<?> type = Class.forName("net.irisshaders.batchedentityrendering.impl.TransparencyType");
+            Class<?> holder = firstClass(
+                    "net.irisshaders.batchedentityrendering.impl.BlendingStateHolder",
+                    "net.coderbot.batchedentityrendering.impl.BlendingStateHolder");
+            Class<?> type = firstClass(
+                    "net.irisshaders.batchedentityrendering.impl.TransparencyType",
+                    "net.coderbot.batchedentityrendering.impl.TransparencyType");
             MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             MethodHandle get = lookup.findVirtual(holder, "getTransparencyType", MethodType.methodType(type))
                     .asType(MethodType.methodType(Object.class, Object.class));
@@ -275,7 +310,7 @@ public final class IrisState {
             setTransparency = set;
             transparencyValueOf = valueOf;
         } catch (Throwable t) {
-            setTransparency = null; // no Iris, or its batching changed
+            setTransparency = null; // no Iris/Oculus, or its batching changed
             getTransparency = null;
         }
         resolved = true;

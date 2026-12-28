@@ -14,14 +14,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * written, and read back when it is loaded. The game's save, logout and leave events are not enough: a chunk is written before its entities leave,
  * and a mob that changes dimension is copied through its NBT.
  */
-@Mixin(Entity.class)
+@Mixin(value = Entity.class, priority = 1500)
 public abstract class EntityLegacyDataMixin {
-    @Inject(method = "saveWithoutId", at = @At("HEAD"))
+    @Inject(method = "saveWithoutId", at = @At("HEAD"), require = 0)
     private void legacyconnector$saveLegacyData(CompoundTag tag, CallbackInfoReturnable<CompoundTag> cir) {
         EntityLegacyData.saving((Entity) (Object) this);
     }
 
-    @Inject(method = "load", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V"))
+    @Inject(method = "load", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;readAdditionalSaveData(Lnet/minecraft/nbt/CompoundTag;)V"), require = 0)
     private void legacyconnector$loadLegacyData(CompoundTag tag, CallbackInfo ci) {
         EntityLegacyData.loaded((Entity) (Object) this);
     }

@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(ServerLevel.class)
+@Mixin(value = ServerLevel.class, priority = 1500)
 public abstract class ServerLevelBlockUpdate1710Mixin {
-    @Inject(method = "sendBlockUpdated", at = @At("HEAD"))
+    @Inject(method = "sendBlockUpdated", at = @At("HEAD"), require = 0)
     private void legacyconnector$blockUpdated(BlockPos pos, BlockState oldState, BlockState newState, int flags, CallbackInfo ci) {
         World.mcc$blockUpdated((Level) (Object) this, pos);
         dev.modding.legacyconnector.v1_12_2.bridge.WorldEvents1122.blockUpdated((Level) (Object) this, pos, oldState, newState, flags);

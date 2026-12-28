@@ -1,5 +1,7 @@
 package dev.modding.legacyconnector.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.tutorial.Tutorial;
@@ -12,7 +14,6 @@ import dev.modding.legacyconnector.v1_12_2.client.Tutorials1122;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -20,12 +21,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * the modern tutorial ticks it and hands it the player's input instead of its own step. Without one (or without a 1.12.2 mod asking for the
  * tutorial) the modern tutorial runs as it is.
  */
-@Mixin(Tutorial.class)
+@Mixin(value = Tutorial.class, priority = 1500)
 public abstract class TutorialLegacyStep1122Mixin {
-    @Redirect(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/tutorial/TutorialStepInstance;tick()V"), require = 0)
-    private void legacyconnector$tickStep(TutorialStepInstance step) {
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/tutorial/TutorialStepInstance;tick()V"), require = 0)
+    private void legacyconnector$tickStep(TutorialStepInstance step, Operation<Void> original) {
         if (Tutorials1122.modStep() != null) Tutorials1122.tick();
-        else step.tick();
+        else original.call(step);
     }
 
     @Inject(method = "onInput", at = @At("HEAD"), cancellable = true, require = 0)

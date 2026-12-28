@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /** Thousands of metadata variants share thousands of ore tags. Indexing every pair exhausts the heap. */
-@Mixin(Minecraft.class)
+@Mixin(value = Minecraft.class, priority = 1500)
 public abstract class CreativeTagSearchMixin {
-    @ModifyArg(method = "createSearchTrees", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/searchtree/SearchRegistry;register(Lnet/minecraft/client/searchtree/SearchRegistry$Key;Lnet/minecraft/client/searchtree/SearchRegistry$TreeBuilderSupplier;)V"), index = 1)
+    @ModifyArg(method = "createSearchTrees", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/searchtree/SearchRegistry;register(Lnet/minecraft/client/searchtree/SearchRegistry$Key;Lnet/minecraft/client/searchtree/SearchRegistry$TreeBuilderSupplier;)V"), index = 1, require = 0)
     private SearchRegistry.TreeBuilderSupplier<ItemStack> legacyconnector$indexTagsByItem(
             SearchRegistry.Key<ItemStack> key, SearchRegistry.TreeBuilderSupplier<ItemStack> builder) {
         if (!CreativeModeTabSearchRegistry.getTagSearchKeys().containsValue(key)) return builder;

@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.At;
  * not {@code LocalPlayer.tick}: a coremod's swapped onUpdate re-enters Player.tick for its super path, so this still runs once a tick.
  * See {@link PlayerLivingUpdate}.
  */
-@Mixin(Player.class)
+@Mixin(value = Player.class, priority = 1500)
 public abstract class PlayerLivingUpdateMixin {
-    @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;tick()V"))
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;tick()V"), require = 0)
     private void legacyconnector$livingUpdate(Player self, Operation<Void> original) {
         if (PlayerLivingUpdate.post(self)) return;
         original.call(self);

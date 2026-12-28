@@ -51,12 +51,22 @@ public class LoadController {
      * put another mod's container into it by reflection (to register an entry under that mod) find it as in FML.
      */
     private static volatile ModContainer activeContainer;
+    private static final ThreadLocal<ModContainer> OFF_THREAD_ACTIVE = new ThreadLocal<>();
 
     public static ModContainer mcc$active() {
+        if (dev.modding.legacyconnector.core.LegacyOffThread.active()) {
+            ModContainer local = OFF_THREAD_ACTIVE.get();
+            if (local != null) return local;
+        }
         return activeContainer;
     }
 
     public static void mcc$setActive(ModContainer container) {
+        if (dev.modding.legacyconnector.core.LegacyOffThread.active()) {
+            if (container != null) OFF_THREAD_ACTIVE.set(container);
+            else OFF_THREAD_ACTIVE.remove();
+            return;
+        }
         activeContainer = container;
     }
 

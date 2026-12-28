@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.Shadow;
  * from a legacy mod's code (the mod's hook into the vanilla code it runs: the stack has a frame of a hosted mod) is handled the same way, charged
  * to that mod; under C2ME a chunk whose feature step threw never completes, and the server waits for it forever. Any other failure is untouched.
  */
-@Mixin(ConfiguredFeature.class)
+@Mixin(value = ConfiguredFeature.class, priority = 1500)
 public abstract class LegacyFeatureGuardMixin {
     @Shadow @Final private Feature<?> feature;
 

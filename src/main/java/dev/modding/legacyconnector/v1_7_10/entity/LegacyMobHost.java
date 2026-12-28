@@ -220,14 +220,21 @@ public class LegacyMobHost extends PathfinderMob implements LegacyLivingHost, de
             if (!level().isClientSide()) discard();
             return;
         }
-        try {
-            legacy.onUpdate();
-            failedTicks = 0;
-            updateBossBar();
-        } catch (RuntimeException | LinkageError e) {
-            if (LegacyHosts.tickFailed(this, legacy.getClass(), e, ++failedTicks)) discard();
-        }
-        parts.follow();
+        var ticking = legacy;
+        dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), ticking, () -> {
+            try {
+                ticking.onUpdate();
+                failedTicks = 0;
+                if (!dev.modding.legacyconnector.core.LegacyOffThread.offServerThread(level())) {
+                    updateBossBar();
+                } else if (level() instanceof ServerLevel sl) {
+                    sl.getServer().execute(this::updateBossBar);
+                }
+            } catch (RuntimeException | LinkageError e) {
+                if (LegacyHosts.tickFailed(this, ticking.getClass(), e, ++failedTicks)) discard();
+            }
+            parts.follow();
+        });
     }
 
     @Override
@@ -243,8 +250,9 @@ public class LegacyMobHost extends PathfinderMob implements LegacyLivingHost, de
 
     @Override
     public void baseTick() {
-        if (legacy == null) super.baseTick();
-        else legacy.onEntityUpdate();
+        var current = legacy;
+        if (current == null) super.baseTick();
+        else dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), current, current::onEntityUpdate);
     }
 
     @Override
@@ -256,7 +264,7 @@ public class LegacyMobHost extends PathfinderMob implements LegacyLivingHost, de
     public void aiStep() {
         EntityLivingBase l = living();
         if (l == null) super.aiStep();
-        else l.onLivingUpdate();
+        else dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), l, l::onLivingUpdate);
     }
 
     @Override
@@ -273,10 +281,12 @@ public class LegacyMobHost extends PathfinderMob implements LegacyLivingHost, de
     @Override
     protected void customServerAiStep() {
         if (legacy instanceof EntityLivingBase l) {
-            float before = zza;
-            l.mcc$serverAiStep();
-            // the old AI drives the walk by writing moveForward itself (the Travelling Trunk, slimes, mods' own AI)
-            if (zza != before) legacyDrivesForward = zza != 0.0F;
+            dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), l, () -> {
+                float before = zza;
+                l.mcc$serverAiStep();
+                // the old AI drives the walk by writing moveForward itself (the Travelling Trunk, slimes, mods' own AI)
+                if (zza != before) legacyDrivesForward = zza != 0.0F;
+            });
         }
     }
 

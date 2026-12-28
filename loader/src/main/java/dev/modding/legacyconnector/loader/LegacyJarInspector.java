@@ -119,10 +119,11 @@ public final class LegacyJarInspector {
                 DERIVATIVES.add(path);
                 return null;
             }
-            boolean templateToml = strayTemplateModsToml(zip) || mismatchedEarlyModsToml(zip, path) || staleForgeModsToml(zip, path) || universalLegacyJar(zip);
-            boolean strayModsToml = (zip.getEntry("META-INF/neoforge.mods.toml") == null && zip.getEntry("fabric.mod.json") == null
+            boolean modern1201 = pinsModernForge1201(zip);
+            boolean templateToml = !modern1201 && (strayTemplateModsToml(zip) || mismatchedEarlyModsToml(zip, path) || staleForgeModsToml(zip, path) || universalLegacyJar(zip));
+            boolean strayModsToml = (!modern1201 && zip.getEntry("META-INF/neoforge.mods.toml") == null && zip.getEntry("fabric.mod.json") == null
                     && zip.getEntry("META-INF/MANIFEST.MF") != null && legacyCorePlugin(zip)) || templateToml;
-            strayModsToml |= decoyModsToml(zip);
+            strayModsToml |= !modern1201 && decoyModsToml(zip);
             // Native Forge 1.20.1+ (mods.toml), NeoForge, Fabric, and Quilt mods belong to the modern host loader, not Legacy Connector.
             if (zip.getEntry("META-INF/neoforge.mods.toml") != null
                     || (zip.getEntry("META-INF/mods.toml") != null && !strayModsToml)
@@ -146,7 +147,7 @@ public final class LegacyJarInspector {
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
-                if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+                if (entry.isDirectory() || !entry.getName().endsWith(".class") || entry.getName().startsWith("META-INF/versions/")) continue;
                 byte[] bytes;
                 try (InputStream in = zip.getInputStream(entry)) {
                     bytes = in.readAllBytes();
@@ -996,7 +997,7 @@ public final class LegacyJarInspector {
             en = zip.entries();
             while (en.hasMoreElements()) {
                 ZipEntry entry = en.nextElement();
-                if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+                if (entry.isDirectory() || !entry.getName().endsWith(".class") || entry.getName().startsWith("META-INF/versions/")) continue;
                 try (InputStream in = zip.getInputStream(entry)) {
                     new ClassReader(in).accept(new ClassVisitor(Opcodes.ASM9) {
                         @Override
@@ -1097,6 +1098,36 @@ public final class LegacyJarInspector {
         }
     }
 
+    /**
+     * True when {@code META-INF/mods.toml} explicitly targets modern Forge 1.20.x (Forge >= 46, javafml loaderVersion >= 46,
+     * or a minecraft version range covering 1.20.1 without matching 1.19.2 / pre-1.13). Ensures native ATM9 / 1.20.1 jars are
+     * never misclassified as legacy jars even if they carry auxiliary manifest attributes or multi-release classes.
+     */
+    static boolean pinsModernForge1201(ZipFile zip) throws IOException {
+        ZipEntry toml = zip.getEntry("META-INF/mods.toml");
+        if (toml == null) return false;
+        String text;
+        try (InputStream in = zip.getInputStream(toml)) {
+            text = new String(in.readAllBytes(), StandardCharsets.UTF_8).replaceAll("(?s)'''.*?'''|\"\"\".*?\"\"\"", "\"\"");
+        }
+        String forge = dependencyRange(text, "forge");
+        if (forge != null && lowerBoundMajor(forge) >= 46) return true;
+        if (isJavaFmlToml(text) && loaderLowerBound(text) >= 46) return true;
+        String mc = dependencyRange(text, "minecraft");
+        if (mc != null && !mc.contains("${") && !namesNoVersion(mc)
+                && rangeContains(mc, new int[] {1, 20, 1})
+                && !rangeContains(mc, new int[] {1, 19, 2})
+                && !rangeContains(mc, new int[] {1, 12, 2})) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isJavaFmlToml(String toml) {
+        var m = java.util.regex.Pattern.compile("(?m)^\\s*modLoader\\s*=\\s*[\"']([^\"']+)[\"']").matcher(toml);
+        return !m.find() || "javafml".equals(m.group(1).strip());
+    }
+
     /** The lower bound of {@code loaderVersion} in a mods.toml ("[28,)" is 28), or -1. Forge 1.20.1 is loader 47. */
     static int loaderLowerBound(String toml) {
         var m = java.util.regex.Pattern.compile("(?m)^\\s*loaderVersion\\s*=\\s*[\"']\\s*[\\[(]\\s*(\\d+)").matcher(toml);
@@ -1125,6 +1156,7 @@ public final class LegacyJarInspector {
         try (InputStream in = zip.getInputStream(toml)) {
             text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
+        if (!isJavaFmlToml(text)) return false;
         int loader = loaderLowerBound(text);
         if (loader < 0 || loader >= 47) return false;
         String mc = dependencyRange(text, "minecraft");
@@ -1135,7 +1167,7 @@ public final class LegacyJarInspector {
         if (legacyCorePlugin(zip)) return true;
         for (var entries = zip.entries(); entries.hasMoreElements(); ) {
             ZipEntry entry = entries.nextElement();
-            if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+            if (entry.isDirectory() || !entry.getName().endsWith(".class") || entry.getName().startsWith("META-INF/versions/")) continue;
             try (InputStream in = zip.getInputStream(entry)) {
                 ClassReader reader = new ClassReader(in.readAllBytes());
                 if (!constantPoolText(reader).contains(MOD_1_12)) continue;
@@ -1170,6 +1202,7 @@ public final class LegacyJarInspector {
         try (InputStream in = zip.getInputStream(toml)) {
             text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
+        if (!isJavaFmlToml(text)) return false;
         int loader = loaderLowerBound(text);
         if (loader < 0 || loader >= 47) return false;
         String tomlId = null;
@@ -1196,7 +1229,7 @@ public final class LegacyJarInspector {
         boolean legacyMod = false;
         for (var entries = zip.entries(); entries.hasMoreElements(); ) {
             ZipEntry entry = entries.nextElement();
-            if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+            if (entry.isDirectory() || !entry.getName().endsWith(".class") || entry.getName().startsWith("META-INF/versions/")) continue;
             try (InputStream in = zip.getInputStream(entry)) {
                 ClassReader reader = new ClassReader(in.readAllBytes());
                 String pool = constantPoolText(reader);
@@ -1286,7 +1319,7 @@ public final class LegacyJarInspector {
         boolean foundLegacy = false;
         for (var entries = zip.entries(); entries.hasMoreElements();) {
             ZipEntry entry = entries.nextElement();
-            if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+            if (entry.isDirectory() || !entry.getName().endsWith(".class") || entry.getName().startsWith("META-INF/versions/")) continue;
             try (InputStream in = zip.getInputStream(entry)) {
                 ClassReader reader = new ClassReader(in.readAllBytes());
                 String pool = constantPoolText(reader);
@@ -1339,7 +1372,7 @@ public final class LegacyJarInspector {
         byte[] a = "cpw/mods/fml/".getBytes(StandardCharsets.ISO_8859_1), b = "net/minecraftforge/fml/".getBytes(StandardCharsets.ISO_8859_1);
         for (var en = zip.entries(); en.hasMoreElements(); ) {
             ZipEntry e = en.nextElement();
-            if (e.isDirectory() || !e.getName().endsWith(".class")) continue;
+            if (e.isDirectory() || !e.getName().endsWith(".class") || e.getName().startsWith("META-INF/versions/")) continue;
             String text;
             try (InputStream in = zip.getInputStream(e)) {
                 text = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);

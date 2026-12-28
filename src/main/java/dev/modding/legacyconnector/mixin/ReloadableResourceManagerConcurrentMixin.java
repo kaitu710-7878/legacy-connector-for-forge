@@ -23,14 +23,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code SimpleReloadInstance.create} makes concurrent registration thread-safe and keeps {@code listenerCount},
  * {@code preparingListeners}, and the reload loop consistent.
  */
-@Mixin(ReloadableResourceManager.class)
+@Mixin(value = ReloadableResourceManager.class, priority = 1500)
 public abstract class ReloadableResourceManagerConcurrentMixin {
     @Shadow
     @Final
     @Mutable
     private List<PreparableReloadListener> listeners;
 
-    @Inject(method = "<init>", at = @At("TAIL"))
+    @Inject(method = "<init>", at = @At("TAIL"), require = 0)
     private void legacyconnector$concurrentListeners(PackType type, CallbackInfo ci) {
         this.listeners = new CopyOnWriteArrayList<>(this.listeners);
     }
@@ -47,7 +47,8 @@ public abstract class ReloadableResourceManagerConcurrentMixin {
                             + "Ljava/util/concurrent/CompletableFuture;"
                             + "Z)Lnet/minecraft/server/packs/resources/ReloadInstance;"
             ),
-            index = 1
+            index = 1,
+            require = 0
     )
     private List<PreparableReloadListener> legacyconnector$snapshotListeners(List<PreparableReloadListener> current) {
         return new ArrayList<>(current);

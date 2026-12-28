@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /** The creative search's tag index: a legacy item with thousands of subtypes and tags is indexed by each subtype's own names ({@link SearchTags}). */
-@Mixin(IdSearchTree.class)
+@Mixin(value = IdSearchTree.class, priority = 1500)
 public abstract class IdSearchTreeTagsMixin {
-    @ModifyArg(method = "<init>", index = 1, at = @At(value = "INVOKE",
+    @ModifyArg(method = "<init>", index = 1, require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/searchtree/ResourceLocationSearchTree;create(Ljava/util/List;Ljava/util/function/Function;)Lnet/minecraft/client/searchtree/ResourceLocationSearchTree;"))
     private Function<Object, Stream<ResourceLocation>> legacyconnector$ownTags(Function<Object, Stream<ResourceLocation>> tags) {
         return SearchTags.limit(tags);

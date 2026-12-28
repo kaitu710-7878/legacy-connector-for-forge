@@ -269,6 +269,34 @@ public class Legacy1122BlockEntity extends net.minecraft.world.level.block.entit
         }
     }
 
+    /**
+     * Forge 1.20.1 frustum/distance culling box ({@code IForgeBlockEntity.getRenderBoundingBox()}), queried by vanilla
+     * {@code LevelRenderer}, Embeddium, and Chloride's BlockEntity culler. Unions the 1-block neighbourhood with the
+     * 1.12.2 {@code TileEntity.getRenderBoundingBox()}, mapping infinite bounds to {@code INFINITE_EXTENT_AABB}.
+     */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        var p = worldPosition;
+        net.minecraft.world.phys.AABB around = new net.minecraft.world.phys.AABB(
+                p.getX() - 1, p.getY() - 1, p.getZ() - 1, p.getX() + 2, p.getY() + 2, p.getZ() + 2);
+        if (level == null || !level.isClientSide || dev.modding.legacyconnector.core.VirtualLevels.isVirtual(level)) {
+            return around;
+        }
+        TileEntity te = legacy();
+        if (te == null) return around;
+        try {
+            var box = te.getRenderBoundingBox();
+            if (box == null) return around;
+            if (Double.isInfinite(box.minX) || Double.isInfinite(box.minY) || Double.isInfinite(box.minZ)
+                    || Double.isInfinite(box.maxX) || Double.isInfinite(box.maxY) || Double.isInfinite(box.maxZ)) {
+                return INFINITE_EXTENT_AABB;
+            }
+            return around.minmax(new net.minecraft.world.phys.AABB(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
+        } catch (RuntimeException | LinkageError e) {
+            return around;
+        }
+    }
+
     // ------------------------------------------------------------------ perf.staticTileEntities
 
     /** The tile entity whose update() threw (it stops ticking, as the log says). */

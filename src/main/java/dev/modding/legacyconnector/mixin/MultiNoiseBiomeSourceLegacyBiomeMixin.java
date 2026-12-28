@@ -14,10 +14,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Uses the connector-owned climate list only for the exact overworld source bound by LegacyBiomeLayers.
  * All other multi-noise sources, including other dimensions and custom legacy world-type sources, retain vanilla behavior.
  */
-@Mixin(MultiNoiseBiomeSource.class)
+@Mixin(value = MultiNoiseBiomeSource.class, priority = 1500)
 public abstract class MultiNoiseBiomeSourceLegacyBiomeMixin {
     // Structure and biome searches must see the same candidates as the noise sampler.
-    @Inject(method = "collectPossibleBiomes", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "collectPossibleBiomes", at = @At("HEAD"), cancellable = true, require = 0)
     private void legacyconnector$legacyBiomeCandidates(CallbackInfoReturnable<java.util.stream.Stream<Holder<Biome>>> cir) {
         var parameters = BiomePlacement.nativeParametersFor((MultiNoiseBiomeSource) (Object) this);
         if (parameters != null) cir.setReturnValue(parameters.values().stream().map(pair -> pair.getSecond()));
@@ -26,7 +26,8 @@ public abstract class MultiNoiseBiomeSourceLegacyBiomeMixin {
     @Inject(
             method = "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;",
             at = @At("HEAD"),
-            cancellable = true
+            cancellable = true,
+            require = 0
     )
     private void legacyconnector$useNativeLegacyBiomePlacement(int x, int y, int z, Climate.Sampler sampler,
                                                                  CallbackInfoReturnable<Holder<Biome>> cir) {

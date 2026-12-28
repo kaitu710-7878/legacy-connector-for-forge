@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.Mixin;
  * {@code /place structure} marks its thread ({@link LegacyPlace}): legacy structures, which never start by themselves in the modern
  * structure step, lay one out there for the command.
  */
-@Mixin(PlaceCommand.class)
+@Mixin(value = PlaceCommand.class, priority = 1500)
 public abstract class PlaceCommandLegacyStructureMixin {
     @WrapMethod(method = "placeStructure")
     private static int legacyconnector$legacyStructures(CommandSourceStack source, Holder.Reference<Structure> structure, BlockPos pos, Operation<Integer> original) {

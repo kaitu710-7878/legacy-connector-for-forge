@@ -69,6 +69,7 @@ public class LegacyEntityRenderer extends EntityRenderer<Entity> {
     @Override
     public boolean shouldRender(Entity entity, net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
         if (entity instanceof LegacyHost h) {
+            if (dev.modding.legacyconnector.compat.CullingMods.ACTIVE) entity.noCulling = true;
             var legacy = h.mcc$legacy();
             if (legacy != null && OWN_RANGE.get(legacy.getClass()) && !legacy.isInRangeToRender3d(camX, camY, camZ)) return false;
         }

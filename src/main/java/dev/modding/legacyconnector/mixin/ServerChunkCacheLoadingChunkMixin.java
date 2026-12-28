@@ -16,14 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@code getChunkNow} with that chunk, but {@code getChunk} waits for a load that only finishes after the handler returns: the server
  * thread hung for good while a world was created. Only a call that would have waited like that is answered here.
  */
-@Mixin(ServerChunkCache.class)
+@Mixin(value = ServerChunkCache.class, priority = 1500)
 public abstract class ServerChunkCacheLoadingChunkMixin {
     @Shadow
     protected abstract ChunkHolder getVisibleChunkIfPresent(long pos);
 
     @Inject(method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerChunkCache;getChunkFutureMainThread(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Ljava/util/concurrent/CompletableFuture;"),
-            cancellable = true)
+            cancellable = true, require = 0)
     private void legacyconnector$loadingChunk(int x, int z, ChunkStatus status, boolean create, CallbackInfoReturnable<ChunkAccess> cir) {
         if (status != ChunkStatus.FULL) return;
         ChunkHolder holder = getVisibleChunkIfPresent(ChunkPos.asLong(x, z));

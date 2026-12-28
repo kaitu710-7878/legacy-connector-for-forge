@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * block entity, refreshed each time it is handed out. Any other block entity with an inventory is a plain lockable inventory view.
  */
 public final class TileViews1122 {
-    private static final Map<BlockEntity, TileEntity> VIEWS = new WeakHashMap<>();
+    private static final Map<BlockEntity, TileEntity> VIEWS = java.util.Collections.synchronizedMap(new WeakHashMap<>());
 
     static {
         // the views hold their block entity (and through it its level): dropped when the game is done with it

@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** A translated mod's block entity renderer that throws is left out instead of crashing the game ({@link TranslatedRenderGuard}). */
-@Mixin(BlockEntityRenderDispatcher.class)
+@Mixin(value = BlockEntityRenderDispatcher.class, priority = 1500)
 public abstract class BlockEntityRenderGuardMixin {
-    @WrapOperation(method = "setupAndRender",
+    @WrapOperation(method = "setupAndRender", require = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderer;render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V"))
     private static void legacyconnector$guardTranslatedRenderer(BlockEntityRenderer<?> renderer, BlockEntity be, float partialTick, PoseStack pose,
             MultiBufferSource buffers, int light, int overlay, Operation<Void> original) {

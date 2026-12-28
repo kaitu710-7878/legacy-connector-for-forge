@@ -122,18 +122,6 @@ public final class LegacyBlockEntityRenderer1122 implements BlockEntityRenderer<
      * entity's own {@code getRenderBoundingBox()}, which vanilla 1.12.2 culled with (infinite for beacons and big multiblock renderers).
      */
     public AABB getRenderBoundingBox(Legacy1122BlockEntity be) {
-        var p = be.getBlockPos();
-        AABB around = new AABB(p.getX() - 1, p.getY() - 1, p.getZ() - 1, p.getX() + 2, p.getY() + 2, p.getZ() + 2);
-        TileEntity te = be.legacy();
-        if (te == null || dev.modding.legacyconnector.core.VirtualLevels.isVirtual(be.getLevel())) return around;
-        try {
-            var box = te.getRenderBoundingBox();
-            if (box == null) return around;
-            if (Double.isInfinite(box.minX) || Double.isInfinite(box.minY) || Double.isInfinite(box.minZ) || Double.isInfinite(box.maxX)
-                    || Double.isInfinite(box.maxY) || Double.isInfinite(box.maxZ)) return net.minecraftforge.common.extensions.IForgeBlockEntity.INFINITE_EXTENT_AABB;
-            return around.minmax(new AABB(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
-        } catch (RuntimeException | LinkageError e) {
-            return around;
-        }
+        return be.getRenderBoundingBox();
     }
 }

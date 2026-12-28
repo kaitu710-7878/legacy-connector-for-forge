@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code EntityLivingBase.moveEntityWithHeading}; heroes fly, glide and crawl up walls through it. See
  * {@code compat.fiskheroes.FiskHeroesHooks}; a no-op without the mod.
  */
-@Mixin(LivingEntity.class)
+@Mixin(value = LivingEntity.class, priority = 1500)
 public abstract class LivingEntityTravelMixin {
-    @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "travel", at = @At("HEAD"), cancellable = true, require = 0)
     private void legacyconnector$fiskHeroesTravel(Vec3 travel, CallbackInfo ci) {
         LivingEntity self = (LivingEntity) (Object) this;
         // 1.7.10 had no spectator mode: legacy movement hooks must not hijack spectator flight

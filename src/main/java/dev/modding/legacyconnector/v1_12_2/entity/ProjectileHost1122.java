@@ -75,16 +75,18 @@ public class ProjectileHost1122 extends net.minecraft.world.entity.projectile.Pr
             return;
         }
         var ticking = legacy;
-        ticking.mcc$beginTick();
-        try {
-            legacy.onUpdate();
-            failedTicks = 0;
-        } catch (RuntimeException | LinkageError e) {
-            if (Hosts1122.tickFailed(this, legacy.getClass(), e, ++failedTicks)) discard();
-        } finally {
-            ticking.mcc$endTick();
-        }
-        syncData();
+        dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), ticking, () -> {
+            ticking.mcc$beginTick();
+            try {
+                ticking.onUpdate();
+                failedTicks = 0;
+            } catch (RuntimeException | LinkageError e) {
+                if (Hosts1122.tickFailed(this, ticking.getClass(), e, ++failedTicks)) discard();
+            } finally {
+                ticking.mcc$endTick();
+            }
+            syncData();
+        });
     }
 
     @Override
@@ -94,8 +96,9 @@ public class ProjectileHost1122 extends net.minecraft.world.entity.projectile.Pr
 
     @Override
     public void baseTick() {
-        if (legacy == null) super.baseTick();
-        else legacy.onEntityUpdate();
+        var current = legacy;
+        if (current == null) super.baseTick();
+        else dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), current, current::onEntityUpdate);
     }
 
     @Override

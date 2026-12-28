@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(ChunkMap.class)
+@Mixin(value = ChunkMap.class, priority = 1500)
 public abstract class ChunkMapExtraTrackingMixin implements ExtraChunkTracking.Holder {
     @Shadow @Final ServerLevel level;
     @Shadow int viewDistance;
@@ -45,28 +45,23 @@ public abstract class ChunkMapExtraTrackingMixin implements ExtraChunkTracking.H
     @Override public ServerLevel legacyconnector$level() { return level; }
     @Override public int legacyconnector$viewDistance(ServerPlayer player) { return viewDistance; }
 
-    @Inject(method = "getPlayers(Lnet/minecraft/world/level/ChunkPos;Z)Ljava/util/List;", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getPlayers(Lnet/minecraft/world/level/ChunkPos;Z)Ljava/util/List;", at = @At("RETURN"), cancellable = true, require = 0)
     private void legacyconnector$includeFarTrackers(ChunkPos pos, boolean boundary, CallbackInfoReturnable<List<ServerPlayer>> cir) {
-        if (boundary || legacyconnector$farChunks.watched().isEmpty()) return;
+        if (boundary || !legacyconnector$farChunks.hasWatched()) return;
         // prepareTickingChunk also uses this list. Sending again from playerLoadedChunk would recurse.
         List<ServerPlayer> result = cir.getReturnValue();
-        List<ServerPlayer> expanded = null;
-        for (var entry : legacyconnector$farChunks.watched().entrySet()) {
-            if (!entry.getValue().contains(pos.toLong()) || result.contains(entry.getKey())) continue;
-            if (expanded == null) expanded = new ArrayList<>(result);
-            expanded.add(entry.getKey());
-        }
+        List<ServerPlayer> expanded = legacyconnector$farChunks.appendWatchers(pos.toLong(), result);
         if (expanded != null) cir.setReturnValue(expanded);
     }
 
-    @Inject(method = "updateChunkTracking", at = @At("HEAD"))
+    @Inject(method = "updateChunkTracking", at = @At("HEAD"), require = 0)
     private void legacyconnector$viewChanged(ServerPlayer player, ChunkPos pos, MutableObject<ClientboundLevelChunkWithLightPacket> packet,
             boolean wasLoaded, boolean load, CallbackInfo ci) {
         if (player.level() != level) return;
         if (!load && wasLoaded) ExtraChunkTracking.keeps(player, pos);
     }
 
-    @Inject(method = "updatePlayerStatus", at = @At("HEAD"))
+    @Inject(method = "updatePlayerStatus", at = @At("HEAD"), require = 0)
     private void legacyconnector$releaseOnLeave(ServerPlayer player, boolean track, CallbackInfo ci) {
         if (!track) ExtraChunkTracking.release((ChunkMap) (Object) this, player);
     }

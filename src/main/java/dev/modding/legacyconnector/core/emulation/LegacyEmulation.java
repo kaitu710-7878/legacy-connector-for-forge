@@ -196,8 +196,12 @@ public final class LegacyEmulation {
      * stone-layer ore, else as the deepslate ore itself).
      */
     public static List<OreConfiguration.TargetBlockState> targets(OreConfiguration config) {
-        List<OreConfiguration.TargetBlockState> in = config.targetStates;
+        return targets(config, config.targetStates);
+    }
+
+    public static List<OreConfiguration.TargetBlockState> targets(OreConfiguration config, List<OreConfiguration.TargetBlockState> in) {
         if (!WORLDGEN || in == null || in.isEmpty()) return in;
+        if (in != config.targetStates) return adjust(in);
         List<OreConfiguration.TargetBlockState> cached = TARGETS.get(config);
         if (cached == null) {
             cached = adjust(in);

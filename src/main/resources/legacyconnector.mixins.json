@@ -347,8 +347,6 @@
     "EntityFireProtection1122Mixin",
     "ChunkDecorationAnswersMixin",
     "EntityLegacyDataMixin",
-    "LegacyCriterionListeners1122Mixin",
-    "LegacyEnterBlockListeners1122Mixin",
     "CommonHooksMissingMappingsMixin"
   ],
   "client": [

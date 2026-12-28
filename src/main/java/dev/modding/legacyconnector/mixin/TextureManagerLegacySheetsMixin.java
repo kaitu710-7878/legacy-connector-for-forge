@@ -9,9 +9,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** A legacy vanilla GUI sheet asked for by name is composed before the lookup finds nothing ({@link LegacyGuiSheets}). */
-@Mixin(TextureManager.class)
+@Mixin(value = TextureManager.class, priority = 1500)
 public abstract class TextureManagerLegacySheetsMixin {
-    @Inject(method = "getTexture(Lnet/minecraft/resources/ResourceLocation;)Lnet/minecraft/client/renderer/texture/AbstractTexture;", at = @At("HEAD"))
+    @Inject(method = "getTexture(Lnet/minecraft/resources/ResourceLocation;)Lnet/minecraft/client/renderer/texture/AbstractTexture;", at = @At("HEAD"), require = 0)
     private void legacyconnector$composeLegacySheet(ResourceLocation location, CallbackInfoReturnable<?> cir) {
         LegacyGuiSheets.ensure(location);
     }

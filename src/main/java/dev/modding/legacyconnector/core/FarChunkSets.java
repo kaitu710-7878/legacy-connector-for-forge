@@ -38,39 +38,60 @@ public final class FarChunkSets<P> {
     private final Game<P> game;
     private final Map<P, LongSet> tracked = new WeakHashMap<>();
     private final Map<P, LongSet> watched = new WeakHashMap<>();
-    private final Map<P, LongSet> watches = Collections.unmodifiableMap(watched);
+    private volatile boolean anyWatched;
 
     public FarChunkSets(Game<P> game) {
         this.game = game;
     }
 
-    void track(P player, long pos) {
+    /** Lock-free check for hot paths ({@code ChunkMap.getPlayers}) when no far chunks are being watched. */
+    public boolean hasWatched() {
+        return anyWatched;
+    }
+
+    /**
+     * Thread-safe lookup for {@code ChunkMap.getPlayers}, which FastChunkGen / HariEntity may invoke from worker threads
+     * while the server thread updates watches. Returns an expanded copy of {@code current} or {@code null} if unchanged.
+     */
+    public synchronized java.util.List<P> appendWatchers(long pos, java.util.List<P> current) {
+        if (!anyWatched) return null;
+        java.util.List<P> expanded = null;
+        for (var entry : watched.entrySet()) {
+            if (!entry.getValue().contains(pos) || current.contains(entry.getKey())) continue;
+            if (expanded == null) expanded = new ArrayList<>(current);
+            expanded.add(entry.getKey());
+        }
+        return expanded;
+    }
+
+    synchronized void track(P player, long pos) {
         if (add(tracked, player, pos) && !game.inView(player, pos)) game.send(player, pos);
     }
 
-    void untrack(P player, long pos) {
+    synchronized void untrack(P player, long pos) {
         if (remove(tracked, player, pos)) forgetUnlessKept(player, pos);
     }
 
-    void watch(P player, long pos) {
+    synchronized void watch(P player, long pos) {
         if (game.gone(player) || game.inView(player, pos) || !add(watched, player, pos)) return;
+        anyWatched = true;
         game.hold(player, pos);
         game.tell(player, pos, true);
         game.send(player, pos);
     }
 
-    void unwatch(P player, long pos) {
+    synchronized void unwatch(P player, long pos) {
         if (endWatch(player, pos)) forgetUnlessKept(player, pos);
     }
 
     /** The game takes a chunk of the view from the player: a watch ends with it. Whether the client keeps the chunk all the same. */
-    boolean leftView(P player, long pos) {
+    synchronized boolean leftView(P player, long pos) {
         endWatch(player, pos);
         return contains(player, pos);
     }
 
     /** The player leaves the level (logout, other level, respawn): nothing stays. */
-    void leave(P player) {
+    synchronized void leave(P player) {
         LongSet all = new LongOpenHashSet();
         LongSet set = watched.get(player);
         if (set != null) {
@@ -82,25 +103,31 @@ public final class FarChunkSets<P> {
         for (long pos : all.toLongArray()) forgetUnlessKept(player, pos);
     }
 
-    /** The watched chunks per player, to look at. */
-    public Map<P, LongSet> watched() {
-        return watches;
+    /** A thread-safe snapshot of the watched chunks per player. */
+    public synchronized Map<P, LongSet> watched() {
+        if (watched.isEmpty()) return Map.of();
+        Map<P, LongSet> snapshot = new java.util.LinkedHashMap<>(watched.size());
+        for (var e : watched.entrySet()) {
+            snapshot.put(e.getKey(), it.unimi.dsi.fastutil.longs.LongSets.unmodifiable(new LongOpenHashSet(e.getValue())));
+        }
+        return Collections.unmodifiableMap(snapshot);
     }
 
     /** A chunk became ready to send: it goes to the players watching it from outside their view (the game sends it to the others). */
-    void ready(long pos) {
+    synchronized void ready(long pos) {
         if (watched.isEmpty()) return;
         for (P player : new ArrayList<>(watched.keySet())) {
             if (contains(watched, player, pos) && !game.inView(player, pos)) game.send(player, pos);
         }
     }
 
-    boolean contains(P player, long pos) {
+    synchronized boolean contains(P player, long pos) {
         return contains(tracked, player, pos) || contains(watched, player, pos);
     }
 
     private boolean endWatch(P player, long pos) {
         if (!remove(watched, player, pos)) return false;
+        anyWatched = !watched.isEmpty();
         game.free(player, pos);
         game.tell(player, pos, false);
         return true;

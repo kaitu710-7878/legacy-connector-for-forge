@@ -11,9 +11,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** The initial pack open runs before NeoForge creates its loading overlay. */
-@Mixin(Minecraft.class)
+@Mixin(value = Minecraft.class, priority = 1500)
 public abstract class MinecraftEarlyPackProgressMixin {
-    @WrapOperation(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/packs/repository/PackRepository;openAllSelected()Ljava/util/List;"))
+    @WrapOperation(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/packs/repository/PackRepository;openAllSelected()Ljava/util/List;"), require = 0)
     private List<PackResources> legacyconnector$openInitialPacks(PackRepository repository, Operation<List<PackResources>> original) {
         EarlyPackProgress.begin();
         try {

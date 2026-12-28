@@ -15,16 +15,20 @@ public final class LegacyTextureFilters {
 
     private static final int MIN = 0x2801, MAG = 0x2800;
     /** [min, mag], 0 where the legacy code set none. Weak: a texture that is released is forgotten with it. */
-    private static final Map<AbstractTexture, int[]> SET = new WeakHashMap<>();
+    private static final Map<AbstractTexture, int[]> SET = java.util.Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile boolean anySet;
 
     public static void record(AbstractTexture texture, int pname, int param) {
         if (texture == null || pname != MIN && pname != MAG) return;
-        SET.computeIfAbsent(texture, t -> new int[2])[pname == MIN ? 0 : 1] = param;
+        synchronized (SET) {
+            SET.computeIfAbsent(texture, t -> new int[2])[pname == MIN ? 0 : 1] = param;
+            anySet = true;
+        }
     }
 
     /** After {@code setFilter} (the texture is bound): the legacy filters again. */
     public static void reapply(AbstractTexture texture) {
-        if (SET.isEmpty()) return;
+        if (!anySet) return;
         int[] f = SET.get(texture);
         if (f == null) return;
         if (f[0] != 0) com.mojang.blaze3d.platform.GlStateManager._texParameter(0x0DE1, MIN, f[0]);

@@ -16,7 +16,10 @@ import org.spongepowered.asm.mixin.injection.At;
  * GL_EXP fog stays the linear look-alike in {@code fogStart}/{@code fogEnd}. Does nothing without Iris.
  */
 @Pseudo
-@Mixin(targets = "net.irisshaders.iris.uniforms.CapturedRenderingState", remap = false)
+@Mixin(targets = {
+        "net.irisshaders.iris.uniforms.CapturedRenderingState",
+        "net.coderbot.iris.uniforms.CapturedRenderingState"
+}, remap = false)
 public abstract class IrisExpFogMixin {
     @ModifyReturnValue(method = "getFogDensity()F", at = @At("RETURN"), remap = false, require = 0)
     private float legacyconnector$exp2Density(float density) {

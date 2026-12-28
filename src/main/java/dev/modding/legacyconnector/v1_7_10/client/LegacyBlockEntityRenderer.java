@@ -184,17 +184,8 @@ public class LegacyBlockEntityRenderer implements BlockEntityRenderer<LegacyBloc
      * draw beyond their block declare a bigger or the infinite box; the block's own cube cut them off whenever it left the view).
      */
     public net.minecraft.world.phys.AABB getRenderBoundingBox(LegacyBlockEntity be) {
-        TileEntity te = be.legacy();
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        if (te == null || !placed(be, camera)) return new net.minecraft.world.phys.AABB(be.getBlockPos());
-        try {
-            var box = te.getRenderBoundingBox();
-            if (box == null) return new net.minecraft.world.phys.AABB(be.getBlockPos());
-            if (Double.isInfinite(box.minX) || Double.isInfinite(box.minY) || Double.isInfinite(box.minZ) || Double.isInfinite(box.maxX)
-                    || Double.isInfinite(box.maxY) || Double.isInfinite(box.maxZ)) return net.minecraftforge.common.extensions.IForgeBlockEntity.INFINITE_EXTENT_AABB;
-            return new net.minecraft.world.phys.AABB(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
-        } catch (RuntimeException | LinkageError e) {
-            return new net.minecraft.world.phys.AABB(be.getBlockPos());
-        }
+        if (!placed(be, camera)) return new net.minecraft.world.phys.AABB(be.getBlockPos());
+        return be.getRenderBoundingBox();
     }
 }

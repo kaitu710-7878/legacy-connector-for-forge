@@ -8,9 +8,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** After a night slept through, a 1.7.10 dimension's provider resets the weather and may move its own clock (DimensionTime1710). */
-@Mixin(ServerLevel.class)
+@Mixin(value = ServerLevel.class, priority = 1500)
 public abstract class ServerLevelWakeUp1710Mixin {
-    @Inject(method = "wakeUpAllPlayers", at = @At("TAIL"))
+    @Inject(method = "wakeUpAllPlayers", at = @At("TAIL"), require = 0)
     private void legacyconnector$providerWakeUp(CallbackInfo callback) {
         DimensionTime1710.wokeUp((ServerLevel) (Object) this);
     }

@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Only oversized legacy crafting results need more than one destination slot per craft. */
-@Mixin(AbstractContainerMenu.class)
+@Mixin(value = AbstractContainerMenu.class, priority = 1500)
 abstract class OversizedCraftingMenuMixin {
     @Shadow protected abstract boolean moveItemStackTo(ItemStack stack, int start, int end, boolean reverse);
     @Shadow protected abstract void resetQuickCraft();
@@ -28,7 +28,7 @@ abstract class OversizedCraftingMenuMixin {
         return recipe instanceof OversizedCraftingRecipe.Shaped || recipe instanceof OversizedCraftingRecipe.Shapeless ? slot : null;
     }
 
-    @Inject(method = "moveItemStackTo", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "moveItemStackTo", at = @At("RETURN"), cancellable = true, require = 0)
     private void mcc$fillRemainingCraftSlots(ItemStack stack, int start, int end, boolean reverse, CallbackInfoReturnable<Boolean> cir) {
         if (mcc$continuingCraftTransfer || stack.isEmpty()) return;
         var result = mcc$oversizedResult();
@@ -47,7 +47,7 @@ abstract class OversizedCraftingMenuMixin {
         cir.setReturnValue(moved);
     }
 
-    @Inject(method = "doClick", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "doClick", at = @At("HEAD"), cancellable = true, require = 0)
     private void mcc$splitCraftHotbarSwap(int slotId, int button, ClickType type, Player player, CallbackInfo ci) {
         if (type != ClickType.SWAP || slotId != 0 || !(button >= 0 && button < 9 || button == 40)) return;
         var result = mcc$oversizedResult();

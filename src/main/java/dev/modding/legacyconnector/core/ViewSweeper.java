@@ -20,9 +20,9 @@ public final class ViewSweeper {
 
     private record Entry<K>(String name, Map<K, ?> map, Predicate<K> removed) {
         int sweep() {
-            int before = map.size();
-            // the maps are concurrent or synchronized; removeIf on the key set holds the map's lock for synchronized ones
+            // the maps are concurrent or synchronized; removeIf and size() hold the map's lock so WeakHashMap never races
             synchronized (map) {
+                int before = map.size();
                 map.keySet().removeIf(k -> {
                     try {
                         return removed.test(k);
@@ -30,8 +30,8 @@ public final class ViewSweeper {
                         return false;
                     }
                 });
+                return before - map.size();
             }
-            return before - map.size();
         }
     }
 

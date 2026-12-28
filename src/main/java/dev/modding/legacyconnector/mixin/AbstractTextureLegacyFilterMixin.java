@@ -8,9 +8,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** A filter legacy code set on a texture survives the render type's {@code setFilter} (see {@link LegacyTextureFilters}). */
-@Mixin(AbstractTexture.class)
+@Mixin(value = AbstractTexture.class, priority = 1500)
 public abstract class AbstractTextureLegacyFilterMixin {
-    @Inject(method = "setFilter", at = @At("TAIL"))
+    @Inject(method = "setFilter", at = @At("TAIL"), require = 0)
     private void legacyconnector$keepLegacyFilter(boolean blur, boolean mipmap, CallbackInfo ci) {
         LegacyTextureFilters.reapply((AbstractTexture) (Object) this);
     }

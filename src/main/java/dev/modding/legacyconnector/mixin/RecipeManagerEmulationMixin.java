@@ -15,9 +15,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Legacy emulation (noCopper): recipes that make or use the game's copper items are left out of every reload. Recipes legacy pack
  * scripts removed (core/scripts/LegacyScripts) are left out too.
  */
-@Mixin(RecipeManager.class)
+@Mixin(value = RecipeManager.class, priority = 1500)
 public abstract class RecipeManagerEmulationMixin {
-    @Inject(method = "apply(Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)V", at = @At("RETURN"))
+    @Inject(method = "apply(Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)V", at = @At("RETURN"), require = 0)
     private void legacyconnector$recipesApplied(CallbackInfo ci) {
         dev.modding.legacyconnector.core.ReloadRecipes.applied((RecipeManager) (Object) this);
     }

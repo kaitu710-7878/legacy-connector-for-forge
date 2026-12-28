@@ -34,27 +34,71 @@ public final class EntityBridge1122 {
 
     private EntityBridge1122() {}
 
+    private static final ThreadLocal<java.util.Set<net.minecraft.world.entity.Entity>> CREATING =
+            ThreadLocal.withInitial(() -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+    private static final ThreadLocal<java.util.Map<net.minecraft.world.entity.Entity, Entity>> INITIALIZING =
+            ThreadLocal.withInitial(java.util.IdentityHashMap::new);
+    private static final java.util.concurrent.locks.ReentrantLock[] VIEW_STRIPES = createStripes();
+
+    private static java.util.concurrent.locks.ReentrantLock[] createStripes() {
+        var locks = new java.util.concurrent.locks.ReentrantLock[64];
+        for (int i = 0; i < locks.length; i++) locks[i] = new java.util.concurrent.locks.ReentrantLock();
+        return locks;
+    }
+
+    private static java.util.concurrent.locks.ReentrantLock stripeFor(net.minecraft.world.entity.Entity modern) {
+        int h = System.identityHashCode(modern);
+        return VIEW_STRIPES[(h ^ (h >>> 16)) & (VIEW_STRIPES.length - 1)];
+    }
+
     public static Entity wrap(net.minecraft.world.entity.Entity modern) {
         if (modern == null) return null;
         if (modern instanceof dev.modding.legacyconnector.core.host.LegacyPartEntity part && part.legacy() instanceof Entity legacy) return legacy;
         Entity view = ENTITIES.get(modern);
         if (view != null) return view;
-        synchronized (ENTITIES) {
+        Entity inFlight = INITIALIZING.get().get(modern);
+        if (inFlight != null) return inFlight;
+        if (CREATING.get().contains(modern)) return null;
+
+        var stripe = stripeFor(modern);
+        boolean locked = false;
+        try {
+            locked = stripe.tryLock(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        try {
             view = ENTITIES.get(modern);
             if (view != null) return view;
-            view = create(modern);
-            ENTITIES.put(modern, view);
+            inFlight = INITIALIZING.get().get(modern);
+            if (inFlight != null) return inFlight;
+            var creating = CREATING.get();
+            if (!creating.add(modern)) return null;
+            try {
+                view = create(modern);
+            } finally {
+                creating.remove(modern);
+            }
+            var init = INITIALIZING.get();
+            init.put(modern, view);
+            try {
+                // Existing native entities skip applyEntityAttributes. Bind their already populated map
+                // before the first legacy event, not when a perk first changes a cached native value.
+                if (view instanceof legacyconnector.v1_12_2.net.minecraft.entity.EntityLivingBase living
+                        && CoremodSitesMore1122.ATTRIBUTE_VALUE.active()) living.getAttributeMap();
+                // legacy fired EntityConstructing and attached capabilities for every entity
+                view.mcc$fireConstructing();
+                readSaved(view, modern);
+                // a vanilla class that mods' mixins changed: the view gets back what it saved
+                dev.modding.legacyconnector.v1_12_2.entity.MixedViews1122.restore(view, modern);
+                ENTITIES.put(modern, view);
+            } finally {
+                init.remove(modern);
+            }
+            return view;
+        } finally {
+            if (locked) stripe.unlock();
         }
-        // Existing native entities skip applyEntityAttributes. Bind their already populated map
-        // before the first legacy event, not when a perk first changes a cached native value.
-        if (view instanceof legacyconnector.v1_12_2.net.minecraft.entity.EntityLivingBase living
-                && CoremodSitesMore1122.ATTRIBUTE_VALUE.active()) living.getAttributeMap();
-        // legacy fired EntityConstructing and attached capabilities for every entity
-        view.mcc$fireConstructing();
-        readSaved(view, modern);
-        // a vanilla class that mods' mixins changed: the view gets back what it saved
-        dev.modding.legacyconnector.v1_12_2.entity.MixedViews1122.restore(view, modern);
-        return view;
     }
 
     /** Gives a view the extended properties and capabilities kept in the persistent data. */

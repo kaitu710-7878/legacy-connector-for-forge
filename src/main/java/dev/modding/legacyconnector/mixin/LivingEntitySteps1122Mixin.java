@@ -15,14 +15,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Runs 1.12.2 living hooks at their old steps, and its hooked armour formula only for translated legacy mods. */
-@Mixin(LivingEntity.class)
+@Mixin(value = LivingEntity.class, priority = 1500)
 public abstract class LivingEntitySteps1122Mixin {
     @Inject(method = "onChangedBlock", at = @At("TAIL"), require = 0)
     private void legacyconnector$frostWalk(BlockPos pos, CallbackInfo ci) {
         if (LegacyMods.hasFamily("1.12.2") && LivingSteps1122.walkHooked()) LivingSteps1122.walk((LivingEntity) (Object) this, pos);
     }
 
-    @ModifyReturnValue(method = "getDamageAfterArmorAbsorb", at = @At("RETURN"))
+    @ModifyReturnValue(method = "getDamageAfterArmorAbsorb", at = @At("RETURN"), require = 0)
     private float legacyconnector$legacyArmour(float reduced, DamageSource source, float amount) {
         LivingEntity self = (LivingEntity) (Object) this;
         if (!LegacyMods.hasFamily("1.12.2") || !LivingSteps1122.armourHooked(self)) return reduced;

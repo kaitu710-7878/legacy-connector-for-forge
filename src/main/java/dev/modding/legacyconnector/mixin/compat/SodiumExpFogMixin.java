@@ -15,7 +15,10 @@ import org.spongepowered.asm.mixin.injection.At;
  * without the rewrite it would keep the linear look-alike while everything else draws the exponential fog. Does nothing without Sodium.
  */
 @Pseudo
-@Mixin(targets = "net.caffeinemc.mods.sodium.client.gl.shader.ShaderLoader", remap = false)
+@Mixin(targets = {
+        "net.caffeinemc.mods.sodium.client.gl.shader.ShaderLoader",
+        "me.jellysquid.mods.sodium.client.gl.shader.ShaderLoader"
+}, remap = false)
 public abstract class SodiumExpFogMixin {
     private static final List<ExpFogSource.FogFunction> SODIUM = List.of(new ExpFogSource.FogFunction("_linearFog", 0, 1, 2, 3, 4));
 

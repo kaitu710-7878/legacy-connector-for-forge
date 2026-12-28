@@ -147,7 +147,7 @@ public final class ClientEvents1122 {
      * Returns whether a matrix was pushed, to be undone by {@link #exitOwner}.
      */
     public static boolean enterOwner(Object container) {
-        if (!RenderShift1122.worldLast || !(container instanceof dev.modding.legacyconnector.v1_12_2.LegacyModContainer1122 c)) return false;
+        if (!RenderShift1122.inWorldLast() || !(container instanceof dev.modding.legacyconnector.v1_12_2.LegacyModContainer1122 c)) return false;
         var level = Minecraft.getInstance().level;
         if (level == null || level.getMinBuildHeight() >= 0 || !RenderShift1122.shiftsWorldLast(c.getModId(),
                 dev.modding.legacyconnector.v1_12_2.bridge.WorldGenBridge1122.hasShiftedGenerator(c.getModId()))) return false;
@@ -410,10 +410,10 @@ public final class ClientEvents1122 {
         pose.translate(origin.x - cam.x, origin.y - cam.y, origin.z - cam.z);
         RenderContext.beginWorld(pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
         try {
-            RenderShift1122.worldLast = true;
+            RenderShift1122.setWorldLast(true);
             post(new RenderWorldLastEvent(legacyconnector.v1_12_2.net.minecraft.client.Minecraft.mcc$get$renderGlobal(legacyMc()), partial), "RenderWorldLastEvent");
         } finally {
-            RenderShift1122.worldLast = false;
+            RenderShift1122.setWorldLast(false);
             RenderContext.end();
             buffers.endBatch();
             setCamera(cam);

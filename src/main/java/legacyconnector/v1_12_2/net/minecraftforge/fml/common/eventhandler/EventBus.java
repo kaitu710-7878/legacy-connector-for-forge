@@ -39,7 +39,7 @@ public class EventBus {
         public Object enter(Object ownerToken) {
             var previous = dev.modding.legacyconnector.v1_12_2.LegacyModContainer1122.active();
             dev.modding.legacyconnector.v1_12_2.LegacyModContainer1122.setActive((dev.modding.legacyconnector.v1_12_2.LegacyModContainer1122) ownerToken);
-            return dev.modding.legacyconnector.v1_12_2.client.RenderShift1122.worldLast && dev.modding.legacyconnector.v1_12_2.client.ClientEvents1122.enterOwner(ownerToken)
+            return dev.modding.legacyconnector.v1_12_2.client.RenderShift1122.inWorldLast() && dev.modding.legacyconnector.v1_12_2.client.ClientEvents1122.enterOwner(ownerToken)
                     ? new Shifted(previous) : previous;
         }
 

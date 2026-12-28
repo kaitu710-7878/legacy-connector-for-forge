@@ -268,20 +268,22 @@ public class MobHost1122 extends PathfinderMob implements dev.modding.legacyconn
             return;
         }
         var ticking = legacy;
-        ticking.mcc$beginTick();
-        try {
-            legacy.onUpdate();
-            failedTicks = 0;
-        } catch (RuntimeException | LinkageError e) {
-            if (Hosts1122.tickFailed(this, legacy.getClass(), e, ++failedTicks)) discard();
-        } finally {
-            ticking.mcc$endTick();
-        }
-        parts.follow();
-        if (!level().isClientSide()) {
-            CompoundTag changed = DataSync1122.changed(legacy);
-            if (changed != null) entityData.set(DATA, changed);
-        }
+        dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), ticking, () -> {
+            ticking.mcc$beginTick();
+            try {
+                ticking.onUpdate();
+                failedTicks = 0;
+            } catch (RuntimeException | LinkageError e) {
+                if (Hosts1122.tickFailed(this, ticking.getClass(), e, ++failedTicks)) discard();
+            } finally {
+                ticking.mcc$endTick();
+            }
+            parts.follow();
+            if (!level().isClientSide()) {
+                CompoundTag changed = DataSync1122.changed(ticking);
+                if (changed != null) entityData.set(DATA, changed);
+            }
+        });
     }
 
     @Override
@@ -291,8 +293,9 @@ public class MobHost1122 extends PathfinderMob implements dev.modding.legacyconn
 
     @Override
     public void baseTick() {
-        if (legacy == null) super.baseTick();
-        else legacy.onEntityUpdate();
+        var current = legacy;
+        if (current == null) super.baseTick();
+        else dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), current, current::onEntityUpdate);
     }
 
     @Override
@@ -305,11 +308,13 @@ public class MobHost1122 extends PathfinderMob implements dev.modding.legacyconn
         EntityLivingBase l = living();
         if (l == null) super.aiStep();
         else {
-            boolean anchorStationary = srpStationary && !level().isClientSide();
-            double anchorX = anchorStationary ? Entity.mcc$get$prevPosX(legacy) : 0.0D;
-            double anchorZ = anchorStationary ? Entity.mcc$get$prevPosZ(legacy) : 0.0D;
-            l.onLivingUpdate();
-            if (anchorStationary) SrpStationary1122.restoreHorizontalPosition(legacy, anchorX, anchorZ);
+            dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), l, () -> {
+                boolean anchorStationary = srpStationary && !level().isClientSide();
+                double anchorX = anchorStationary ? Entity.mcc$get$prevPosX(l) : 0.0D;
+                double anchorZ = anchorStationary ? Entity.mcc$get$prevPosZ(l) : 0.0D;
+                l.onLivingUpdate();
+                if (anchorStationary) SrpStationary1122.restoreHorizontalPosition(l, anchorX, anchorZ);
+            });
         }
     }
 
@@ -322,8 +327,10 @@ public class MobHost1122 extends PathfinderMob implements dev.modding.legacyconn
 
     @Override
     protected void customServerAiStep() {
-        syncNavigation();
-        if (legacy instanceof EntityLiving l) l.mcc$serverAiStep();
+        dev.modding.legacyconnector.core.LegacyOffThread.runEntity(level(), legacy, () -> {
+            syncNavigation();
+            if (legacy instanceof EntityLiving l) l.mcc$serverAiStep();
+        });
     }
 
     @Override

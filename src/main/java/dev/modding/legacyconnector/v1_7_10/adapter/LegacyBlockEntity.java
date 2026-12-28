@@ -473,6 +473,31 @@ public class LegacyBlockEntity extends BlockEntity implements dev.modding.legacy
         super.onChunkUnloaded();
     }
 
+    /**
+     * Forge 1.20.1 frustum/distance culling box ({@code IForgeBlockEntity.getRenderBoundingBox()}), queried by vanilla
+     * {@code LevelRenderer}, Embeddium, and Chloride's BlockEntity culler. Delegates to the legacy 1.7.10
+     * {@code TileEntity.getRenderBoundingBox()}, mapping infinite bounds to {@code INFINITE_EXTENT_AABB}.
+     */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        if (level == null || !level.isClientSide || dev.modding.legacyconnector.core.VirtualLevels.isVirtual(level)) {
+            return new net.minecraft.world.phys.AABB(worldPosition);
+        }
+        TileEntity te = legacy();
+        if (te == null) return new net.minecraft.world.phys.AABB(worldPosition);
+        try {
+            var box = te.getRenderBoundingBox();
+            if (box == null) return new net.minecraft.world.phys.AABB(worldPosition);
+            if (Double.isInfinite(box.minX) || Double.isInfinite(box.minY) || Double.isInfinite(box.minZ)
+                    || Double.isInfinite(box.maxX) || Double.isInfinite(box.maxY) || Double.isInfinite(box.maxZ)) {
+                return INFINITE_EXTENT_AABB;
+            }
+            return new net.minecraft.world.phys.AABB(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+        } catch (RuntimeException | LinkageError e) {
+            return new net.minecraft.world.phys.AABB(worldPosition);
+        }
+    }
+
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);

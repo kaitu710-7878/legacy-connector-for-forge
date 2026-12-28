@@ -12,14 +12,14 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  * original instance (the level renderer stops a jukebox's song so when the disc is ejected). The engine keys its channels by instance,
  * so stop and isActive are pointed at the wrapper that actually plays.
  */
-@Mixin(SoundEngine.class)
+@Mixin(value = SoundEngine.class, priority = 1500)
 public abstract class SoundEngineWrappedSoundMixin {
-    @ModifyVariable(method = "stop(Lnet/minecraft/client/resources/sounds/SoundInstance;)V", at = @At("HEAD"), argsOnly = true)
+    @ModifyVariable(method = "stop(Lnet/minecraft/client/resources/sounds/SoundInstance;)V", at = @At("HEAD"), argsOnly = true, require = 0)
     private SoundInstance legacyconnector$stopWrapped(SoundInstance sound) {
         return LegacyAttenuation.playing(sound);
     }
 
-    @ModifyVariable(method = "isActive(Lnet/minecraft/client/resources/sounds/SoundInstance;)Z", at = @At("HEAD"), argsOnly = true)
+    @ModifyVariable(method = "isActive(Lnet/minecraft/client/resources/sounds/SoundInstance;)Z", at = @At("HEAD"), argsOnly = true, require = 0)
     private SoundInstance legacyconnector$isActiveWrapped(SoundInstance sound) {
         return LegacyAttenuation.playing(sound);
     }

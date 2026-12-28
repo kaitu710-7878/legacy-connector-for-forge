@@ -62,8 +62,11 @@ public final class LegacyLevelRandom implements RandomSource {
 
     /** The random a draw goes to on this thread. */
     RandomSource current() {
-        if (onOwnThread.getAsBoolean() || !LegacyFeatureGuard.inLegacyFeature()) return level;
-        return THREAD_RANDOM.get();
+        if (onOwnThread.getAsBoolean()) return level;
+        if (LegacyFeatureGuard.inLegacyFeature() || dev.modding.legacyconnector.core.LegacyOffThread.allowOffThreadRandom()) {
+            return THREAD_RANDOM.get();
+        }
+        return level;
     }
 
     @Override

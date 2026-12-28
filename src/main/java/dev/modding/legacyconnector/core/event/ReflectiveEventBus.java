@@ -526,9 +526,15 @@ public final class ReflectiveEventBus {
             Object previousOwner = l.ownerToken == null ? null : adapter.enter(l.ownerToken);
             Object hudToken = null;
             java.util.concurrent.locks.ReentrantLock modLock = null;
-            if (MOD_LOCKED.get() != null && l.owner != null) {
+            boolean offThreadScope = false;
+            if ((MOD_LOCKED.get() != null || dev.modding.legacyconnector.core.LegacyOffThread.shouldLockOffThreadPost()) && l.owner != null) {
                 var candidate = dev.modding.legacyconnector.core.LegacyModLocks.of(l.owner instanceof Class<?> c ? c : l.owner.getClass());
                 if (lockForHandler(candidate)) modLock = candidate;
+                if (!dev.modding.legacyconnector.core.LegacyOffThread.active()
+                        && dev.modding.legacyconnector.core.LegacyOffThread.shouldLockOffThreadPost()) {
+                    dev.modding.legacyconnector.core.LegacyOffThread.enter();
+                    offThreadScope = true;
+                }
             }
             try {
                 if (hudEvent) hudToken = hud.enter(event, l.name, l.ownerToken);
@@ -571,6 +577,7 @@ public final class ReflectiveEventBus {
                 try {
                     if (hudToken != null) hud.exit(hudToken);
                 } finally {
+                    if (offThreadScope) dev.modding.legacyconnector.core.LegacyOffThread.exit();
                     if (modLock != null) modLock.unlock();
                     if (l.ownerToken != null) adapter.exit(previousOwner);
                 }

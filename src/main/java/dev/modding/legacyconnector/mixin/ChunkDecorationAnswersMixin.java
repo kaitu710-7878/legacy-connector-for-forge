@@ -10,7 +10,7 @@ import dev.modding.legacyconnector.core.worldgen.DeniedKinds;
 import org.spongepowered.asm.mixin.Mixin;
 
 /** The scope of a chunk's answers to the denied population kinds ({@link DeniedKinds}): one biome decoration, also when it throws. */
-@Mixin(ChunkGenerator.class)
+@Mixin(value = ChunkGenerator.class, priority = 1500)
 public abstract class ChunkDecorationAnswersMixin {
     @WrapMethod(method = "applyBiomeDecoration")
     private void legacyconnector$answersOfOneChunk(WorldGenLevel level, ChunkAccess chunk, StructureManager structures, Operation<Void> original) {

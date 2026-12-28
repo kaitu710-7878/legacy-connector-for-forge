@@ -1,5 +1,40 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc18
+
+### English
+- Improved compatibility with large Forge 1.20.1 modpacks (such as All The Mods 9) and client/server optimization mods (**Embeddium**, **Oculus**, **Radium Reforged / Radium Re-Reforged**, **Chloride / Embeddium++**, **Collections Of Optimizations**, **FastChunkGen**, **HE: HariEntity**, **ModernFix**, **EntityCulling**):
+  - **Embeddium, Oculus & Chloride Rendering Compatibility:**
+    - Implemented Forge 1.20.1 `IForgeBlockEntity.getRenderBoundingBox()` directly on `LegacyBlockEntity` (1.7.10) and `Legacy1122BlockEntity` (1.12.2), mapping unbounded legacy `TileEntity.getRenderBoundingBox()` boxes to `INFINITE_EXTENT_AABB` so multiblock TESRs are not prematurely culled by vanilla, Embeddium, or Chloride's BlockEntity culler.
+    - Unified entity culling opt-out (`CullingMods` -> `entity.noCulling = true`) across both 1.7.10 `LegacyEntityRenderer` and 1.12.2 `LegacyEntityRenderer1122`, adding `chloride`, `embeddiumplusplus`, `rubidium`, `xenon`, and `collections_of_optimizations`.
+    - Added Forge 1.20.1 package support for Embeddium (`me.jellysquid.mods.sodium.*` in `SodiumSecondView`, `SodiumExpFogMixin`, `EmbeddiumMeshingHeldFluidMixin`, `EmbeddiumSliceHeldFluidMixin`, and `ClientChunkCacheFarChunksMixin`) and Oculus 1.6.x/1.7.x (`net.coderbot.*` fallback resolution in `IrisState` and `IrisExpFogMixin`).
+    - Isolated off-render-thread `Tessellator` instances (1.7.10 & 1.12.2) via `RenderSystem.isOnRenderThreadOrInit()` so Embeddium's parallel chunk-meshing workers never race with the render thread's `BufferBuilder`.
+  - **HariEntity, FastChunkGen & Radium Multithreading Hardening:**
+    - Added `LegacyOffThread` to serialize off-thread legacy entity callbacks (`EntityHost1122`, `MobHost1122`, `ProjectileHost1122`, `LegacyEntityHost`, `LegacyMobHost`, `LegacyProjectileHost`) and off-thread legacy event dispatches (`ReflectiveEventBus`) per legacy mod via `LegacyModLocks` with zero overhead on normal main-thread ticks.
+    - Updated `LegacyLevelRandom` to route off-thread `ServerLevel.random` draws to thread-local `RandomSource`s during `LegacyOffThread` scopes and when async multithreading mods (`harimt`, `async`, `fastchunkgen`, `c2me`, `dimthread`) are active, preventing `ThreadingDetector` server crashes.
+    - Hardened `EntityBridge` (1.7.10) and `EntityBridge1122` (1.12.2) with 64-way striped `ReentrantLock`s and re-entrancy guards so concurrent worker threads never observe half-initialized entity views or duplicate view construction; isolated off-thread `LoadController` active mod containers and confined `RenderShift1122.inWorldLast()` to the client render thread.
+    - Made `FarChunkSets` (read off-thread via `ChunkMap.getPlayers`), `ViewSweeper`, `TileViews1122`, and `LegacyTextureFilters` thread-safe.
+  - **Mixin Conflict-Proofing & ATM9 Modpack Loader Hardening:**
+    - Converted all `@Redirect` injectors in `legacyconnector.mixins.json` (`LightTextureBrightnessHookMixin`, `LegacyInsetFaceLightMixin`, `OreFeatureEmulationMixin`, `ScatteredOreFeatureEmulationMixin`, `TutorialLegacyStep1122Mixin`, `WeatherCommandOwnWeatherMixin`) and compat redirects (`ThermalDuctSubtypeMixin`, `ZenNativeWrapperCasterMixin`) to composable MixinExtras `@WrapOperation(..., require = 0)`.
+    - Applied `priority = 1500` and `require = 0` across optimization-targeted Mixins (`ServerChunkCache`, `ChunkMap`, `ClientChunkCache`, `CreativeTagSearch`, `IdSearchTree`, `ReloadableResourceManager`, `MultiNoiseBiomeSource`, `ServerLevel`, `LevelChunk`, `ChunkAccess`, `LivingEntity`, `Entity`, `Player`, `AbstractContainerMenu`, `RecipeManager`, `SoundEngine`, etc.) so `@Overwrite`s by FastChunkGen, ModernFix, Radium, Chloride, or Embeddium apply cleanly without startup crashes, and removed duplicate entries in `legacyconnector.mixins.json`.
+    - Hardened `LegacyJarInspector` (`pinsModernForge1201`, `isJavaFmlToml`, and skipping `META-INF/versions/` multi-release classes) so native 1.20.1 modpack jars (including KotlinForForge / lowcodefml mods and multi-release dependencies) are never misclassified as legacy jars.
+
+### 日本語
+- 大規模 1.20.1 Forge モッドパック（All The Mods 9 等）および各種最適化 MOD（**Embeddium**、**Oculus**、**Radium Reforged / Radium Re-Reforged**、**Chloride / Embeddium++**、**Collections Of Optimizations**、**FastChunkGen**、**HE: HariEntity**、**ModernFix**、**EntityCulling**）との互換性を大幅に強化：
+  - **Embeddium・Oculus・Chloride 描画互換性強化:**
+    - Forge 1.20.1 の `IForgeBlockEntity.getRenderBoundingBox()` を `LegacyBlockEntity`（1.7.10）および `Legacy1122BlockEntity`（1.12.2）に直接実装し、無限範囲ボックスを `INFINITE_EXTENT_AABB` へ変換することで、バニラ・Embeddium・Chloride の BlockEntity カリングによるマルチブロック TESR の描画欠けを解消しました。
+    - 1.7.10 の `LegacyEntityRenderer` と 1.12.2 の `LegacyEntityRenderer1122` の双方で `CullingMods`（`chloride`、`embeddiumplusplus`、`rubidium`、`xenon`、`collections_of_optimizations` を追加）による `entity.noCulling = true` 保護を共通化し、ヒットボックスより大きいレガシーエンティティのカリング消失を防止しました。
+    - Forge 1.20.1 上の Embeddium パッケージ（`me.jellysquid.mods.sodium.*`：`SodiumSecondView`、`SodiumExpFogMixin`、`EmbeddiumMeshingHeldFluidMixin`、`EmbeddiumSliceHeldFluidMixin`、`ClientChunkCacheFarChunksMixin`）および Oculus 1.6.x/1.7.x パッケージ（`net.coderbot.*`：`IrisState`、`IrisExpFogMixin`）の両系統に対応しました。
+    - 1.7.10／1.12.2 の `Tessellator` で `RenderSystem.isOnRenderThreadOrInit()` により非レンダースレッド（Embeddium の並列チャンクビルドワーカー等）へスレッド固有インスタンスを自動割り当てし、`BufferBuilder` の競合クラッシュを防止しました。
+  - **HariEntity・FastChunkGen・Radium マルチスレッド並行安全化:**
+    - `LegacyOffThread` を新設し、メインサーバースレッドではオーバーヘッドゼロを維持したまま、HariEntity 等のワーカースレッド上でレガシーエンティティの `tick` / `aiStep`（`EntityHost1122`、`MobHost1122`、`ProjectileHost1122`、`LegacyEntityHost`、`LegacyMobHost`、`LegacyProjectileHost`）やイベント配信（`ReflectiveEventBus`）が実行された際に、同一レガシー MOD 内のみ `LegacyModLocks` で安全に直列化（異なる MOD や現代エンティティは並列実行を維持）する仕組みを導入しました。
+    - `LegacyLevelRandom` を拡張し、`LegacyOffThread` スコープ内および非同期マルチスレッド MOD（`harimt`、`async`、`fastchunkgen`、`c2me`、`dimthread`）導入時のオフスレッド `ServerLevel.random` アクセスをスレッドローカル乱数へ振り分け、`ThreadingDetector` によるサーバークラッシュを防止しました。
+    - `EntityBridge`（1.7.10）および `EntityBridge1122`（1.12.2）に 64 分割ストライプ `ReentrantLock` と再入保護を導入して並列ワーカー間での未初期化ビュー参照・重複生成を防止したほか、オフスレッド時の `LoadController` アクティブコンテナ分離、`RenderShift1122.inWorldLast()` のレンダースレッド限定化、`FarChunkSets`（`ChunkMap.getPlayers` 経由の非同期参照）・`ViewSweeper`・`TileViews1122`・`LegacyTextureFilters` のスレッドセーフ化を実施しました。
+  - **Mixin 競合耐性強化と ATM9 ローダー保護:**
+    - `legacyconnector.mixins.json` 内の全 `@Redirect`（`LightTextureBrightnessHookMixin`、`LegacyInsetFaceLightMixin`、`OreFeatureEmulationMixin`、`ScatteredOreFeatureEmulationMixin`、`TutorialLegacyStep1122Mixin`、`WeatherCommandOwnWeatherMixin`）および互換 Mixin（`ThermalDuctSubtypeMixin`、`ZenNativeWrapperCasterMixin`）を競合しない MixinExtras `@WrapOperation(..., require = 0)` に移行しました。
+    - FastChunkGen・ModernFix・Radium・Chloride・Embeddium 等が `@Overwrite` や改変を行う主要クラス向けの Mixin に `priority = 1500` および `require = 0` を設定して起動時の Mixin 競合クラッシュを防止し、`legacyconnector.mixins.json` の重複エントリを整理しました。
+    - `LegacyJarInspector` に `pinsModernForge1201`・`isJavaFmlToml` 判定および `META-INF/versions/`（Multi-Release Java 21+ クラス）除外を追加し、ATM9 等の現代 1.20.1 MOD（KotlinForForge 製 MOD 等を含む）がレガシー MOD と誤判定されないよう保護を強化しました。
+
 ## 1.0.0-rc17
 
 ### English

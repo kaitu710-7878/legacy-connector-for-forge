@@ -50,21 +50,10 @@ public class LegacyEntityRenderer1122 extends EntityRenderer<Entity> {
      * opt-out is the vanilla {@code noCulling} flag, which both read (Sodium's hook sits inside the frustum test that
      * {@code noCulling} skips; Entity Culling's {@code ignoresCulling} returns the flag). Without those mods nothing changes.
      */
-    private static final boolean CULLING_MODS = isAnyLoaded("sodium", "embeddium", "entityculling");
-
-    private static boolean isAnyLoaded(String... ids) {
-        try {
-            for (String id : ids) if (net.minecraftforge.fml.ModList.get().isLoaded(id)) return true;
-        } catch (RuntimeException | LinkageError e) {
-            // no mod list yet: treat as absent
-        }
-        return false;
-    }
-
     @Override
     public boolean shouldRender(Entity entity, net.minecraft.client.renderer.culling.Frustum frustum, double camX, double camY, double camZ) {
         if (entity instanceof Host1122 host) {
-            if (CULLING_MODS) entity.noCulling = true;
+            if (dev.modding.legacyconnector.compat.CullingMods.ACTIVE) entity.noCulling = true;
             var legacy = host.mcc$legacy();
             if (legacy != null && dev.modding.legacyconnector.v1_12_2.compat.OrbBoomPasses1122.needed(RenderManager.mcc$instance().getEntityRenderObject(legacy))) return true;
             // isInRangeToRender3d is how a 1.12 entity hides itself (an invisible light helper answers false): without the question

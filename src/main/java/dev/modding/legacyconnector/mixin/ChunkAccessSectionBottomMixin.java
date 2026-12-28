@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Each section of a chunk learns its bottom block y when the chunk is made ({@link SectionBottoms}: legacy {@code bottomBlockY()}). */
-@Mixin(ChunkAccess.class)
+@Mixin(value = ChunkAccess.class, priority = 1500)
 public abstract class ChunkAccessSectionBottomMixin {
     /**
      * The sections this constructor made. Not {@code getSections()}: {@link net.minecraft.world.level.chunk.ImposterProtoChunk} answers that from the chunk
@@ -31,7 +31,7 @@ public abstract class ChunkAccessSectionBottomMixin {
     @Final
     protected LevelHeightAccessor levelHeightAccessor;
 
-    @Inject(method = "<init>", at = @At("RETURN"))
+    @Inject(method = "<init>", at = @At("RETURN"), require = 0)
     private void legacyconnector$sectionBottoms(CallbackInfo ci) {
         for (int i = 0; i < sections.length; i++) {
             SectionBottoms.set(sections[i], SectionPos.sectionToBlockCoord(levelHeightAccessor.getSectionYFromSectionIndex(i)));
