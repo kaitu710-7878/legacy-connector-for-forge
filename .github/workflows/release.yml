@@ -27,19 +27,30 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
+          cache: 'gradle'
           # Compile with 25, run the Gradle 8.8 wrapper with 17 (last).
           java-version: |
             25
             17
       - name: Build distributable
-        run: JAVA25_HOME="$JAVA_HOME_25_X64" bash ./gradlew :bundleJar "-Pmod_version=${TAG#v}"
+        run: |
+          for attempt in 1 2 3; do
+            if JAVA25_HOME="$JAVA_HOME_25_X64" bash ./gradlew :bundleJar "-Pmod_version=${TAG#v}" --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Gradle build failed on attempt $attempt/3; retrying in 15s (transient Maven/network error mitigation)..."
+              sleep 15
+            fi
+          done
+          exit 1
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           jar="build/dist/legacyconnector-for-forge-${TAG#v}.jar"
-          if gh release view "$TAG" > /dev/null; then
-            gh release upload "$TAG" "$jar"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$jar" --clobber
             exit 0
           fi
 
