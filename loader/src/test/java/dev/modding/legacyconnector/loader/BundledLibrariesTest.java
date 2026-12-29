@@ -123,4 +123,114 @@ class BundledLibrariesTest {
         assertTrue(providers.get("com/llamalad7/mixinextras/sugar").endsWith(" (nested MixinExtras-0.4.1.jar)"), providers.toString());
         assertEquals("wrapper.jar", providers.get("com/llamalad7/mixinextras/platform/forge"));
     }
+
+    @Test
+    void scanUsageIgnoresAccidentalScalaArraysImportAndStringSubstrings() throws IOException {
+        // Real bytecode: references scala/actors/threadpool/Arrays (relocated to java/util/Arrays by LegacyRemapper)
+        // and contains string literals with "zakka/" and "escala/" substrings, but no actual Scala runtime dependency.
+        var cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "jp/example/zakka/MaidHelper", null, "java/lang/Object", null);
+        var mv = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC, "run", "([Ljava/lang/Object;)Ljava/util/List;", null, null);
+        mv.visitCode();
+        mv.visitLdcInsn("textures/zakka/maid.png");
+        mv.visitInsn(org.objectweb.asm.Opcodes.POP);
+        mv.visitLdcInsn("escala/config");
+        mv.visitInsn(org.objectweb.asm.Opcodes.POP);
+        mv.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "scala/actors/threadpool/Arrays", "asList", "([Ljava/lang/Object;)Ljava/util/List;", false);
+        mv.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        mv.visitMaxs(2, 1);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        Path benignJar = tempDir.resolve("maid-like.jar");
+        try (JarOutputStream jos = new JarOutputStream(Files.newOutputStream(benignJar))) {
+            jos.putNextEntry(new ZipEntry("jp/example/zakka/MaidHelper.class"));
+            jos.write(cw.toByteArray());
+            jos.closeEntry();
+        }
+        assertFalse(BundledLibraries.scanUsage(benignJar).contains("scala"), "Must not false-positive on scala/actors/threadpool/Arrays or string substrings");
+
+        // Real Scala class referencing scala/Predef$ MUST still be detected as requiring Scala 2.11.
+        var scalaCw = new org.objectweb.asm.ClassWriter(0);
+        scalaCw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "mod/RealScalaMod", null, "java/lang/Object", null);
+        var smv = scalaCw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "touch", "()Lscala/Predef$;", null, null);
+        smv.visitCode();
+        smv.visitFieldInsn(org.objectweb.asm.Opcodes.GETSTATIC, "scala/Predef$", "MODULE$", "Lscala/Predef$;");
+        smv.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        smv.visitMaxs(1, 1);
+        smv.visitEnd();
+        scalaCw.visitEnd();
+
+        Path realScalaJar = tempDir.resolve("real-scala.jar");
+        try (JarOutputStream jos = new JarOutputStream(Files.newOutputStream(realScalaJar))) {
+            jos.putNextEntry(new ZipEntry("mod/RealScalaMod.class"));
+            jos.write(scalaCw.toByteArray());
+            jos.closeEntry();
+        }
+        assertTrue(BundledLibraries.scanUsage(realScalaJar).contains("scala"), "Real scala/Predef$ reference must require scala");
+    }
+
+    @Test
+    void writeRelocatedLibraryMovesScala211IntoPrivateNamespaceForScalableCatsForceCoexistence() throws IOException {
+        var cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "scala/Predef$", null, "java/lang/Object", null);
+        var mv = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "name", "()Ljava/lang/String;", null, null);
+        mv.visitCode();
+        mv.visitLdcInsn("scala.runtime.BoxedUnit");
+        mv.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        var rawJar = new java.io.ByteArrayOutputStream();
+        var manifest = new java.util.jar.Manifest();
+        manifest.getMainAttributes().put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("Automatic-Module-Name", "scala.library");
+        try (JarOutputStream jos = new JarOutputStream(rawJar, manifest)) {
+            jos.putNextEntry(new ZipEntry("scala/Predef$.class"));
+            jos.write(cw.toByteArray());
+            jos.closeEntry();
+            jos.putNextEntry(new ZipEntry("META-INF/services/scala.example.Spi"));
+            jos.write("scala.example.Impl\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jos.closeEntry();
+            jos.putNextEntry(new ZipEntry("reference.conf"));
+            jos.write("akka.actor.provider = \"akka.actor.LocalActorRefProvider\"\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jos.closeEntry();
+        }
+
+        Path out = tempDir.resolve("scala-library-2.11.1-reloc-scala211.jar");
+        BundledLibraries.writeRelocatedLibrary(rawJar.toByteArray(), out, BundledLibraries.SCALA211_RELOCATIONS, "scala211");
+
+        try (var zip = new java.util.zip.ZipFile(out.toFile())) {
+            assertNull(zip.getEntry("scala/Predef$.class"), "Original scala/ package must not remain (would clash with ScalableCatsForce)");
+            ZipEntry moved = zip.getEntry("legacyconnector/scala211/scala/Predef$.class");
+            assertNotNull(moved, "Relocated Scala 2.11 class must exist under legacyconnector/scala211/scala/");
+            byte[] movedBytes = zip.getInputStream(moved).readAllBytes();
+            var node = new org.objectweb.asm.tree.ClassNode();
+            new org.objectweb.asm.ClassReader(movedBytes).accept(node, 0);
+            assertEquals("legacyconnector/scala211/scala/Predef$", node.name);
+            boolean foundRelocatedString = false;
+            for (var insn = node.methods.get(0).instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (insn instanceof org.objectweb.asm.tree.LdcInsnNode ldc && "legacyconnector.scala211.scala.runtime.BoxedUnit".equals(ldc.cst)) {
+                    foundRelocatedString = true;
+                }
+            }
+            assertTrue(foundRelocatedString, "Class-name string literal inside Scala library must be relocated");
+
+            ZipEntry svc = zip.getEntry("META-INF/services/legacyconnector.scala211.scala.example.Spi");
+            assertNotNull(svc);
+            assertTrue(new String(zip.getInputStream(svc).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                    .contains("legacyconnector.scala211.scala.example.Impl"));
+
+            ZipEntry conf = zip.getEntry("reference.conf");
+            assertNotNull(conf);
+            assertTrue(new String(zip.getInputStream(conf).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                    .contains("\"legacyconnector.scala211.akka.actor.LocalActorRefProvider\""));
+
+            var outManifest = new java.util.jar.Manifest(zip.getInputStream(zip.getEntry("META-INF/MANIFEST.MF")));
+            assertEquals("GAMELIBRARY", outManifest.getMainAttributes().getValue("FMLModType"));
+            assertEquals("scala.library.scala211", outManifest.getMainAttributes().getValue("Automatic-Module-Name"));
+        }
+    }
 }

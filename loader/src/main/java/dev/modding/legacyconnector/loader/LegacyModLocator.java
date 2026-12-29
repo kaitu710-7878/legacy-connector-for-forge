@@ -599,6 +599,7 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             BundledLibraries.Result libraries = BundledLibraries.provide(
                     libPath -> addDiscovered(libPath, discovered, submittedPaths), cacheDir, libraryUsers, modDirs, LOADER_DIGEST, libraryKeep);
             LIBRARY_SKIPS.putAll(libraries.unsupported());
+            activeLibraryRelocations = libraries.relocatedPackages();
             libraryNotes = libraries.notes();
             liteNotes = liteLoaderNotes(modDirs);
             LegacyVersion.setBridgedRoots(bridges.stream().map(LibraryBridges.Bridge::apiRoot).toList());
@@ -687,7 +688,8 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
                 warnOptionalMods(checked, modernIds, modsDir);
             }
             String side = side();
-            LegacyJarTransformer transformer = new LegacyJarTransformer(index, LegacyModLocator.class.getClassLoader()).presentMods(present).side(side);
+            LegacyJarTransformer transformer = new LegacyJarTransformer(index, LegacyModLocator.class.getClassLoader())
+                    .presentMods(present).side(side).relocatedLibraryPackages(activeLibraryRelocations);
             final boolean classOnly = OverlayJars.enabled(modsDir);
             final Path layerDir = cacheDir.getParent().toAbsolutePath().normalize();
             if (classOnly) transformer.overlays((jar0, out0) -> !out0.getFileName().toString().startsWith("donor-") && overlayable(jar0.existing(), layerDir));
@@ -1905,6 +1907,8 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
         return name;
     }
 
+    private static Map<String, String> activeLibraryRelocations = Map.of();
+
     private static byte[] cacheDigest(LegacyJar jar, byte[] modSet) throws IOException {
         MessageDigest md = SplitPackageResolver.sha256();
         md.update(fileDigest(jar.existing()));
@@ -1912,6 +1916,11 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
         if (runtimeDigest != null && dev.modding.legacyconnector.loader.transform.LegacyCoreModTransformers.supports(jar.version)) md.update(runtimeDigest);
         if (indexDigest != null) md.update(indexDigest);
         if (modSet != null) md.update(modSet);
+        if (!activeLibraryRelocations.isEmpty()) {
+            for (var e : new java.util.TreeMap<>(activeLibraryRelocations).entrySet()) {
+                md.update(("|libreloc=" + e.getKey() + "->" + e.getValue()).getBytes(StandardCharsets.UTF_8));
+            }
+        }
         translationSwitches(md, jar);
         if (dev.modding.legacyconnector.loader.transform.AddonClassPatchers.any() && jar.version != null) dev.modding.legacyconnector.loader.transform.AddonClassPatchers.updateDigest(md, jar.existing(), (jar.sourceVersion != null ? jar.sourceVersion : jar.version).id());
         dev.modding.legacyconnector.loader.transform.compat.MixinAdmissionPolicy.updateDigest(md, jar);

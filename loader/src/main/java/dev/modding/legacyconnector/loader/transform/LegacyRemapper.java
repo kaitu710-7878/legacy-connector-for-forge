@@ -78,6 +78,18 @@ public final class LegacyRemapper extends Remapper {
     /** The package relocations as an array: {@link #map} runs for every type reference of every class, and iterating the map allocated an iterator each time. */
     private static final Map.Entry<String, String>[] JDK_PACKAGE_RELOCATION_LIST = JDK_PACKAGE_RELOCATIONS.entrySet().toArray(new Map.Entry[0]);
 
+    /** True when {@code internalName} is redirected away from a legacy/removed library (e.g. {@code scala/actors/threadpool/Arrays} -> {@code java/util/Arrays}). */
+    public static boolean isJdkRelocated(String internalName) {
+        return JDK_RELOCATIONS.containsKey(internalName);
+    }
+
+    /** Optional per-launch library package relocations (e.g. {@code scala/ -> legacyconnector/scala211/scala/} when ScalableCatsForce provides Scala 2.13). */
+    private Map<String, String> extraPackageRelocations = Map.of();
+
+    public void extraPackageRelocations(Map<String, String> relocations) {
+        this.extraPackageRelocations = relocations == null || relocations.isEmpty() ? Map.of() : Map.copyOf(relocations);
+    }
+
     private final LegacyVersion version;
     private final McpMappings mcp;
     /** Per-jar overrides, e.g. classes a mod bundles inside {@code net/minecraft/} that the shim does not own. */
@@ -497,6 +509,11 @@ public final class LegacyRemapper extends Remapper {
         for (Map.Entry<String, String> e : JDK_PACKAGE_RELOCATION_LIST) {
             if (internalName.startsWith(e.getKey())) return e.getValue() + internalName.substring(e.getKey().length());
         }
+        if (!extraPackageRelocations.isEmpty()) {
+            for (Map.Entry<String, String> e : extraPackageRelocations.entrySet()) {
+                if (internalName.startsWith(e.getKey())) return e.getValue() + internalName.substring(e.getKey().length());
+            }
+        }
         // Optional legacy APIs outside Minecraft/Forge can still have a connector-owned side-by-side shim
         // (for example, Patchouli's 1.12 API). Keep those classes version-isolated and link legacy callers to
         // the shim instead of an absent or incompatible class in the modern dependency.
@@ -527,6 +544,13 @@ public final class LegacyRemapper extends Remapper {
 
     /** Map a Scala package owner without treating the package itself as a required class. */
     String mapScalaPackage(String internalName) {
+        if (!extraPackageRelocations.isEmpty()) {
+            String exact = extraPackageRelocations.get(internalName + "/");
+            if (exact != null) return exact.endsWith("/") ? exact.substring(0, exact.length() - 1) : exact;
+            for (Map.Entry<String, String> e : extraPackageRelocations.entrySet()) {
+                if (internalName.startsWith(e.getKey())) return e.getValue() + internalName.substring(e.getKey().length());
+            }
+        }
         if (localClasses.contains(internalName) || localClasses.contains(internalName + "$")
                 || !dev.modding.legacyconnector.loader.synth.LegacyHierarchyData.forVersion(version).isPackageOnly(internalName)) {
             return map(internalName);
@@ -743,8 +767,19 @@ public final class LegacyRemapper extends Remapper {
         String mapped = mapStringClass(internal);
         if (mapped.equals(internal)) {
             // Prefix checks such as name.startsWith("net.minecraft.") are relocated as well.
-            if (internal.endsWith("/") && LegacyVersion.isRelocatedRoot(internal)) mapped = version.linkPrefix() + internal;
-            else return s;
+            if (internal.endsWith("/") && LegacyVersion.isRelocatedRoot(internal)) {
+                mapped = version.linkPrefix() + internal;
+            } else if (!extraPackageRelocations.isEmpty()) {
+                for (Map.Entry<String, String> e : extraPackageRelocations.entrySet()) {
+                    if (internal.startsWith(e.getKey())) {
+                        mapped = e.getValue() + internal.substring(e.getKey().length());
+                        break;
+                    }
+                }
+                if (mapped.equals(internal)) return s;
+            } else {
+                return s;
+            }
         }
         return dotted ? mapped.replace('/', '.') : mapped;
     }

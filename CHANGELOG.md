@@ -1,5 +1,19 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc25
+
+### English
+- Enabled full coexistence between **ScalableCatsForce** (Scala 2.13 / 3) and legacy mods (such as **LittleMaidReengaged** and other 1.7.10 / 1.12.2 Scala 2.11 mods) without skipping legacy mods:
+  - Fixed false-positive Scala 2.11 detection in `BundledLibraries.scanUsage`: real `.class` files are now scanned via ASM constant-pool type entries (`CONSTANT_Class`, `CONSTANT_NameAndType`, `CONSTANT_MethodType`) instead of raw ASCII substring search, eliminating false positives from string literals/package substrings (e.g. `.../zakka/...`) and JDK-relocated imports (`scala/actors/threadpool/Arrays` -> `java/util/Arrays`).
+  - Added automatic private-namespace relocation (`legacyconnector/scala211/scala/`, `legacyconnector/scala211/akka/`) in `BundledLibraries`, `LegacyModLocator`, `LegacyJarTransformer`, and `LegacyRemapper`: when a pack already ships Scala 2.13/3 (e.g. `ScalableCatsForce`), bundled Scala 2.11 (+ akka) jars and legacy mod references (bytecode, string class names, `@ScalaSignature`, `META-INF/services`, `reference.conf`) are automatically relocated into `legacyconnector.scala211.*` so both Scala versions coexist cleanly in the JPMS module layer.
+  - Added regression tests in `BundledLibrariesTest` covering both false-positive prevention and Scala 2.11 private-namespace relocation.
+
+### 日本語
+- **ScalableCatsForce**（Scala 2.13 / 3）とレガシー MOD（**LittleMaidReengaged** 等の 1.7.10 / 1.12.2 MOD）をスキップせず同時使用できるように修正：
+  - `BundledLibraries.scanUsage` の誤検知を修正：`.class` ファイルを生の ASCII 部分一致ではなく ASM 定数プールの型参照（`CONSTANT_Class`・`CONSTANT_NameAndType`・`CONSTANT_MethodType`）で精密検査するようにし、文字列リテラルやパッケージ名の部分一致（例：`.../zakka/...`）および `LegacyRemapper` で `java/util/Arrays` に変換される `scala/actors/threadpool/Arrays` 参照による Scala 2.11 誤検知を根絶しました。
+  - パックに **ScalableCatsForce** 等の別バージョン Scala が含まれている場合に、バンドルされた Scala 2.11（+ akka）ライブラリおよびレガシー MOD 側の参照（バイトコード・文字列クラス名・`@ScalaSignature`・`META-INF/services`・`reference.conf`）をプライベート名前空間（`legacyconnector.scala211.*`）へ自動リロケートして JPMS 競合なく完全共存させる仕組みを `BundledLibraries`・`LegacyModLocator`・`LegacyJarTransformer`・`LegacyRemapper` に実装しました。
+  - `BundledLibrariesTest` に誤検知防止および Scala 2.11 プライベート名前空間リロケーションの回帰テストを追加しました。
+
 ## 1.0.0-rc24
 
 ### English

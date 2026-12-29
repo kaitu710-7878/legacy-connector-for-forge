@@ -148,6 +148,13 @@ public final class LegacyJarTransformer {
         return remapperFor(version, null, demand);
     }
 
+    private Map<String, String> relocatedLibraryPackages = Map.of();
+
+    public LegacyJarTransformer relocatedLibraryPackages(Map<String, String> relocations) {
+        this.relocatedLibraryPackages = relocations == null || relocations.isEmpty() ? Map.of() : Map.copyOf(relocations);
+        return this;
+    }
+
     /** {@code source} is the jar's {@link LegacyJar#sourceVersion} (null for the jars hosted as what they are); 1.11.2 adds its MCP names and class renames. */
     private LegacyRemapper remapperFor(LegacyVersion version, LegacyVersion source, SynthDemand demand) {
         boolean from1112 = source == LegacyVersion.V1_11_2 && version == LegacyVersion.V1_12_2;
@@ -155,6 +162,7 @@ public final class LegacyJarTransformer {
         if (from1112) remapper.sourceRenames(dev.modding.legacyconnector.loader.mapping.ForwardRenames.forVersion(source));
         remapper.crossVersion(crossVersion);
         remapper.crossFills(crossVersionFit.fills().getOrDefault(version.family(), CrossFillTable.NONE));
+        remapper.extraPackageRelocations(relocatedLibraryPackages);
         return remapper;
     }
 

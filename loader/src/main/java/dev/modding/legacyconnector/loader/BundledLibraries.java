@@ -84,14 +84,28 @@ final class BundledLibraries {
                     List.of("io/netty/handler/codec/http/"), false, true));
 
     /** What was decided, for the log and the report. */
-    record Result(Map<LegacyJar, String> unsupported, List<String> notes, List<Path> extended) {
+    record Result(Map<LegacyJar, String> unsupported, List<String> notes, List<Path> extended, Map<String, String> relocatedPackages) {
         static final Result NONE = new Result(Map.of(), List.of());
 
         /** {@code extended}: packages of a library a mod adds classes to, as jars to be merged with the mods' ({@link SplitPackageResolver}). */
         Result(Map<LegacyJar, String> unsupported, List<String> notes) {
-            this(unsupported, notes, List.of());
+            this(unsupported, notes, List.of(), Map.of());
+        }
+
+        Result(Map<LegacyJar, String> unsupported, List<String> notes, List<Path> extended) {
+            this(unsupported, notes, extended, Map.of());
         }
     }
+
+    /** Private namespace relocations used when a modern mod (e.g. ScalableCatsForce / Scala 2.13) already owns {@code scala.*}. */
+    static final Map<String, String> SCALA211_RELOCATIONS = Map.of(
+            "scala/", "legacyconnector/scala211/scala/",
+            "akka/", "legacyconnector/scala211/akka/");
+
+    static final Map<String, String> SCALA210_RELOCATIONS = Map.of(
+            "scala/", "legacyconnector/scala210/scala/");
+
+    private static final String USAGE_CACHE_TAG = "|own4";
 
     private BundledLibraries() {}
 
@@ -163,7 +177,7 @@ final class BundledLibraries {
             Map<LegacyJar, String> keys = new java.util.HashMap<>();
             for (LegacyJar jar : legacy) {
                 Path p = jar.existing();
-                keys.put(jar, p.toAbsolutePath() + "|" + safeSize(p) + "|" + safeMtime(p) + "|g" + GROUPS.size() + "|own3");
+                keys.put(jar, p.toAbsolutePath() + "|" + safeSize(p) + "|" + safeMtime(p) + "|g" + GROUPS.size() + USAGE_CACHE_TAG);
             }
             Map<LegacyJar, Set<String>> scanned = new java.util.concurrent.ConcurrentHashMap<>();
             legacy.parallelStream().filter(jar -> cache.getProperty(keys.get(jar)) == null).forEach(jar -> scanned.put(jar, scanUsage(jar.existing())));
@@ -225,6 +239,7 @@ final class BundledLibraries {
             Path libDir = cacheDir.resolve("libs-" + java.util.HexFormat.of().formatHex(loaderDigest.length > 8 ? java.util.Arrays.copyOf(loaderDigest, 8) : loaderDigest));
             Set<String> provided = new HashSet<>();
             List<Path> extended = new ArrayList<>();
+            Map<String, String> relocatedPackages = new LinkedHashMap<>();
             if (needed.contains("jaxb")) needed.add("activation"); // JAXB's own classes use javax.activation
             for (Group g : byGroup.keySet()) {
                 // akka reads typesafe config: it comes along with Scala
@@ -302,13 +317,40 @@ final class BundledLibraries {
                     LOG.info("Legacy Connector: {} is provided by {}; Legacy Connector's copy is not loaded", g.description, who);
                     continue;
                 }
-                // Scala: usable only if the other copy is the same Scala version family.
+                // Scala: usable directly if the other copy is the same Scala version family; otherwise relocate the bundled
+                // Scala 2.11 (+ akka) / 2.10 jars into a private namespace so legacy Scala mods coexist with ScalableCatsForce (Scala 2.13/3).
                 String version = null;
                 for (String provider : clash.keySet()) version = providerScalaVersion(provider, scanDirs);
                 String wanted = g.id.equals("scala210") ? "2.10" : "2.11";
                 if (version != null && version.startsWith(wanted)) {
                     notes.add(g.description + ": not loaded, " + who + " provides Scala " + version + " which serves the legacy mods");
                     continue;
+                }
+                Map<String, String> reloc = g.id.equals("scala210") ? SCALA210_RELOCATIONS : SCALA211_RELOCATIONS;
+                String suffix = g.id.equals("scala210") ? "scala210" : "scala211";
+                try {
+                    Files.createDirectories(libDir);
+                    deleteStaleLibDirs(cacheDir, libDir);
+                    List<Path> relocatedTargets = new ArrayList<>();
+                    for (String f : byGroup.get(g)) {
+                        Path target = libDir.resolve(f.substring(0, f.length() - 4) + "-reloc-" + suffix + ".jar");
+                        if (!Files.exists(target)) writeRelocatedLibrary(read(f), target, reloc, suffix);
+                        relocatedTargets.add(target);
+                    }
+                    for (Path target : relocatedTargets) {
+                        keep.add(target);
+                        registerPath.accept(target);
+                    }
+                    provided.add(g.id);
+                    relocatedPackages.putAll(reloc);
+                    notes.add(g.description + ": relocated into private namespace legacyconnector." + suffix
+                            + " to coexist with " + (version == null ? "another Scala" : "Scala " + version) + " (" + who + ")");
+                    LOG.info("Legacy Connector: {} relocated into legacyconnector.{} to coexist with {} ({})",
+                            g.description, suffix, version == null ? "another Scala" : "Scala " + version, who);
+                    continue;
+                } catch (IOException | RuntimeException ex) {
+                    LOG.warn("Legacy Connector: failed to relocate {} for coexistence with {}; falling back to skipping legacy Scala mods",
+                            g.description, who, ex);
                 }
                 String reason = "needs Scala " + wanted + " (or akka), but this pack already contains " + (version == null ? "another Scala" : "Scala " + version)
                         + " (" + who + "): two Scala versions cannot share the game, and Scala 2.11 code does not run on it";
@@ -318,7 +360,7 @@ final class BundledLibraries {
                         usage.entrySet().stream().filter(e -> e.getValue().contains(g.id)).map(e -> e.getKey().fileName()).toList());
                 for (var e : usage.entrySet()) if (e.getValue().contains(g.id)) unsupported.put(e.getKey(), reason);
             }
-            return new Result(unsupported, notes, extended);
+            return new Result(unsupported, notes, extended, relocatedPackages);
         } catch (IOException | RuntimeException e) {
             LOG.error("Legacy Connector: could not set up the bundled libraries", e);
             return Result.NONE;
@@ -486,6 +528,167 @@ final class BundledLibraries {
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
+    /**
+     * Rewrites a bundled library jar (e.g. Scala 2.11 / akka) into a private namespace ({@code relocations}, slash-terminated prefixes)
+     * so it can share the JPMS game module layer with another version of the same library (e.g. ScalableCatsForce's Scala 2.13).
+     */
+    static void writeRelocatedLibrary(byte[] jar, Path target, Map<String, String> relocations, String moduleSuffix) throws IOException {
+        Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
+        org.objectweb.asm.commons.Remapper remapper = new org.objectweb.asm.commons.Remapper() {
+            @Override
+            public String map(String internalName) {
+                for (var e : relocations.entrySet()) {
+                    if (internalName.startsWith(e.getKey())) {
+                        return e.getValue() + internalName.substring(e.getKey().length());
+                    }
+                }
+                return internalName;
+            }
+
+            @Override
+            public Object mapValue(Object value) {
+                if (value instanceof String s) return remapLibraryString(s, relocations);
+                return super.mapValue(value);
+            }
+        };
+        java.util.function.UnaryOperator<String> remapPkg = pkg -> {
+            String exact = relocations.get(pkg + "/");
+            if (exact != null) return exact.endsWith("/") ? exact.substring(0, exact.length() - 1) : exact;
+            return remapper.map(pkg);
+        };
+
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(jar)); OutputStream os = Files.newOutputStream(tmp)) {
+            Manifest m = new Manifest();
+            Map<String, byte[]> entries = new LinkedHashMap<>();
+            ZipEntry e;
+            while ((e = in.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String n = e.getName();
+                if (n.equals("META-INF/MANIFEST.MF")) {
+                    m = new Manifest(new ByteArrayInputStream(in.readAllBytes()));
+                    continue;
+                }
+                if (n.startsWith("META-INF/") && (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC"))) continue;
+                if (n.endsWith("module-info.class")) continue;
+                byte[] data = in.readAllBytes();
+                if (n.endsWith(".class") && !n.startsWith("META-INF/")) {
+                    org.objectweb.asm.ClassReader cr = new org.objectweb.asm.ClassReader(data);
+                    org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+                    cr.accept(new org.objectweb.asm.commons.ClassRemapper(node, remapper), 0);
+                    dev.modding.legacyconnector.loader.transform.ScalaSigRelocator.apply(node, remapper::map, remapPkg);
+                    org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+                    node.accept(cw);
+                    entries.put(node.name + ".class", cw.toByteArray());
+                } else if (n.startsWith("META-INF/services/")) {
+                    String serviceName = n.substring("META-INF/services/".length());
+                    String mappedService = remapDottedPrefix(serviceName, relocations);
+                    String text = new String(data, StandardCharsets.UTF_8);
+                    StringBuilder out = new StringBuilder(text.length());
+                    for (String line : text.split("\n", -1)) {
+                        String trimmed = line.trim();
+                        if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                            out.append(remapDottedPrefix(trimmed, relocations));
+                        } else {
+                            out.append(line);
+                        }
+                        out.append('\n');
+                    }
+                    entries.put("META-INF/services/" + mappedService, out.toString().getBytes(StandardCharsets.UTF_8));
+                } else if (n.equals("reference.conf") || n.endsWith("/reference.conf")) {
+                    String text = new String(data, StandardCharsets.UTF_8);
+                    entries.put(n, remapQuotedClassNames(text, relocations).getBytes(StandardCharsets.UTF_8));
+                } else {
+                    String mappedEntry = n;
+                    for (var rel : relocations.entrySet()) {
+                        if (n.startsWith(rel.getKey())) {
+                            mappedEntry = rel.getValue() + n.substring(rel.getKey().length());
+                            break;
+                        }
+                    }
+                    entries.put(mappedEntry, data);
+                }
+            }
+            if (m.getMainAttributes().getValue(Attributes.Name.MANIFEST_VERSION) == null) m.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+            m.getMainAttributes().putValue("FMLModType", "GAMELIBRARY");
+            String autoMod = m.getMainAttributes().getValue("Automatic-Module-Name");
+            if (autoMod != null && !autoMod.isBlank()) {
+                m.getMainAttributes().putValue("Automatic-Module-Name", autoMod + "." + moduleSuffix);
+            }
+            m.getEntries().clear();
+            try (JarOutputStream jos = new JarOutputStream(os, m)) {
+                for (var en : entries.entrySet()) {
+                    ZipEntry z = new ZipEntry(en.getKey());
+                    z.setTime(0);
+                    jos.putNextEntry(z);
+                    jos.write(en.getValue());
+                    jos.closeEntry();
+                }
+            }
+        }
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static String remapLibraryString(String s, Map<String, String> relocations) {
+        if (s.length() < 5 || s.length() > 512) return s;
+        if (s.startsWith("[") && s.endsWith(";")) {
+            int dims = 0;
+            while (dims < s.length() && s.charAt(dims) == '[') dims++;
+            if (dims < s.length() - 2 && s.charAt(dims) == 'L') {
+                String inner = s.substring(dims + 1, s.length() - 1);
+                String mapped = remapLibraryString(inner, relocations);
+                return mapped.equals(inner) ? s : s.substring(0, dims + 1) + mapped + ";";
+            }
+        }
+        if (s.startsWith("L") && s.endsWith(";")) {
+            String inner = s.substring(1, s.length() - 1);
+            String mapped = remapLibraryString(inner, relocations);
+            return mapped.equals(inner) ? s : "L" + mapped + ";";
+        }
+        for (var e : relocations.entrySet()) {
+            String slashFrom = e.getKey();
+            String slashTo = e.getValue();
+            if (s.startsWith(slashFrom) && isClassLikePath(s)) {
+                return slashTo + s.substring(slashFrom.length());
+            }
+            String dotFrom = slashFrom.replace('/', '.');
+            String dotTo = slashTo.replace('/', '.');
+            if (s.startsWith(dotFrom) && isClassLikePath(s)) {
+                return dotTo + s.substring(dotFrom.length());
+            }
+        }
+        return s;
+    }
+
+    private static boolean isClassLikePath(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!(Character.isJavaIdentifierPart(c) || c == '.' || c == '/' || c == '$')) return false;
+        }
+        return true;
+    }
+
+    private static String remapDottedPrefix(String s, Map<String, String> relocations) {
+        for (var e : relocations.entrySet()) {
+            String dotFrom = e.getKey().replace('/', '.');
+            if (s.startsWith(dotFrom)) return e.getValue().replace('/', '.') + s.substring(dotFrom.length());
+        }
+        return s;
+    }
+
+    private static final java.util.regex.Pattern QUOTED_CLASS = java.util.regex.Pattern.compile("\"([a-z][a-z0-9_.]*\\.[A-Z][A-Za-z0-9_$]*)\"");
+
+    private static String remapQuotedClassNames(String text, Map<String, String> relocations) {
+        java.util.regex.Matcher m = QUOTED_CLASS.matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        while (m.find()) {
+            String cls = m.group(1);
+            String mapped = remapDottedPrefix(cls, relocations);
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement("\"" + mapped + "\""));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
     private static Set<String> packages(byte[] jar) throws IOException {
         Set<String> out = new TreeSet<>();
         packages(jar, out, 0);
@@ -603,22 +806,94 @@ final class BundledLibraries {
                 try (InputStream in = zip.getInputStream(e)) {
                     data = in.readAllBytes();
                 }
-                for (var it = open.iterator(); it.hasNext(); ) {
-                    Group g = it.next();
-                    for (String pattern : g.usage) {
-                        if (contains(data, pattern.getBytes(StandardCharsets.US_ASCII))) {
-                            out.add(g.id);
-                            it.remove();
-                            break;
-                        }
-                    }
-                }
+                scanClassUsage(data, open, out);
             }
         } catch (IOException | RuntimeException e) {
             // unreadable: assume it may use everything rather than break it
             for (Group g : GROUPS) out.add(g.id);
         }
         return out;
+    }
+
+    /**
+     * Inspects a class file's constant-pool type references (CONSTANT_Class / CONSTANT_NameAndType / CONSTANT_MethodType)
+     * so arbitrary string literals or unrelated package substrings (e.g. {@code .../zakka/...}) and JDK-relocated imports
+     * (e.g. {@code scala/actors/threadpool/Arrays}) never trigger false-positive library requirements.
+     * Falls back to raw ASCII scanning for non-class test fixtures.
+     */
+    private static void scanClassUsage(byte[] data, List<Group> open, Set<String> out) {
+        if (open.isEmpty()) return;
+        if (data.length >= 4 && (data[0] & 0xFF) == 0xCA && (data[1] & 0xFF) == 0xFE
+                && (data[2] & 0xFF) == 0xBA && (data[3] & 0xFF) == 0xBE) {
+            try {
+                org.objectweb.asm.ClassReader cr = new org.objectweb.asm.ClassReader(data);
+                char[] buf = new char[cr.getMaxStringLength()];
+                int count = cr.getItemCount();
+                for (int i = 1; i < count && !open.isEmpty(); i++) {
+                    int offset = cr.getItem(i);
+                    if (offset == 0) continue;
+                    int tag = cr.readByte(offset - 1);
+                    if (tag == 7) { // CONSTANT_Class
+                        String raw = cr.readUTF8(offset, buf);
+                        if (raw != null) checkTypeOrDescriptor(raw, open, out);
+                    } else if (tag == 12) { // CONSTANT_NameAndType
+                        String desc = cr.readUTF8(offset + 2, buf);
+                        if (desc != null) checkDescriptor(desc, open, out);
+                    } else if (tag == 16) { // CONSTANT_MethodType
+                        String desc = cr.readUTF8(offset, buf);
+                        if (desc != null) checkDescriptor(desc, open, out);
+                    }
+                }
+                return;
+            } catch (RuntimeException ignored) {
+                // malformed class file: fall back to raw byte scan below
+            }
+        }
+        for (var it = open.iterator(); it.hasNext(); ) {
+            Group g = it.next();
+            for (String pattern : g.usage) {
+                if (contains(data, pattern.getBytes(StandardCharsets.US_ASCII))) {
+                    out.add(g.id);
+                    it.remove();
+                    break;
+                }
+            }
+        }
+    }
+
+    private static void checkTypeOrDescriptor(String raw, List<Group> open, Set<String> out) {
+        if (raw.isEmpty()) return;
+        if (raw.charAt(0) == '[') {
+            checkDescriptor(raw, open, out);
+        } else {
+            checkInternalType(raw, open, out);
+        }
+    }
+
+    private static void checkDescriptor(String desc, List<Group> open, Set<String> out) {
+        int len = desc.length();
+        for (int i = 0; i < len && !open.isEmpty(); i++) {
+            if (desc.charAt(i) == 'L') {
+                int end = desc.indexOf(';', i + 1);
+                if (end < 0) break;
+                checkInternalType(desc.substring(i + 1, end), open, out);
+                i = end;
+            }
+        }
+    }
+
+    private static void checkInternalType(String internalName, List<Group> open, Set<String> out) {
+        if (dev.modding.legacyconnector.loader.transform.LegacyRemapper.isJdkRelocated(internalName)) return;
+        for (var it = open.iterator(); it.hasNext(); ) {
+            Group g = it.next();
+            for (String pattern : g.usage) {
+                if (internalName.startsWith(pattern)) {
+                    out.add(g.id);
+                    it.remove();
+                    break;
+                }
+            }
+        }
     }
 
     private static boolean contains(byte[] hay, byte[] needle) {
@@ -667,7 +942,7 @@ final class BundledLibraries {
         Properties out = new Properties();
         for (LegacyJar jar : current) {
             Path p = jar.existing();
-            String key = p.toAbsolutePath() + "|" + safeSize(p) + "|" + safeMtime(p) + "|g" + GROUPS.size();
+            String key = p.toAbsolutePath() + "|" + safeSize(p) + "|" + safeMtime(p) + "|g" + GROUPS.size() + USAGE_CACHE_TAG;
             String v = all.getProperty(key);
             if (v != null) out.setProperty(key, v);
         }
