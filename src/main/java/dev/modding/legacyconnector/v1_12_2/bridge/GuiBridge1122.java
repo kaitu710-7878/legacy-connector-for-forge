@@ -170,8 +170,21 @@ public final class GuiBridge1122 {
     }
 
     static void receive(LegacyPayload payload, LegacyNetwork.PayloadContext context) {
-        if (!context.isClientSide()) return;
         ByteBuf buf = dev.modding.legacyconnector.core.network.LegacyBuffers.wrap(payload.data());
+        if (!context.isClientSide()) {
+            if ("resync".equals(payload.channel()) && buf.readableBytes() >= Integer.BYTES) {
+                int windowId = buf.readInt();
+                context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer sp
+                            && sp.containerMenu instanceof LegacyMenu1122 menu
+                            && menu.containerId == windowId) {
+                        menu.sendAllDataToRemote();
+                        menu.legacy().detectAndSendChanges();
+                    }
+                });
+            }
+            return;
+        }
         context.enqueueWork(() -> {
             if ("manual".equals(payload.channel()) && buf.readableBytes() >= Integer.BYTES) {
                 Client.manualOpen(buf.readInt());

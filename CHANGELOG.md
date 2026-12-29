@@ -1,5 +1,29 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc19
+
+### English
+- Fixed ATM9 / Forge 1.20.1 language provider misclassification (`ScalableCatsForce-3.3.1-build-0-with-library.jar` being moved into `mods/1.12.2/`):
+  - Updated `LegacyJarInspector` (`isModernForgeServiceOrLibrary`) to recognize modern Forge 1.17+ / 1.20.1+ jars declaring `FMLModType` in `META-INF/MANIFEST.MF` (such as `LANGPROVIDER`, `GAMELIBRARY`, `LIBRARY`) or shipping modern `META-INF/services/net.minecraftforge.forgespi.*`, `cpw.mods.modlauncher.*`, or `net.neoforged.*` service files, keeping them on the native host loader.
+- Fixed IC2 (1.12.2) machines displaying as `IC2.te` and IC2 ores displaying as `Deepslate IC2.resource` in Jade:
+  - Registered all legacy 1.12.2 (`Legacy1122Block`) and 1.7.10 (`LegacyBlockAdapter`) blocks with `IWailaClientRegistration.usePickedResult(block)` in `LegacyConnectorJadePlugin`, so Jade's `ObjectNameProvider` resolves per-metadata and per-TileEntity names from `getPickedResult()` (`getCloneItemStack` -> `getPickBlock` / `TwinOreItem1122`) instead of falling back to the base block's single description ID.
+- Fixed IC2 (1.12.2) machine GUI client synchronization failure (finished smelting/processing results not appearing when reopening the UI until clicking the output slot or completing another cycle):
+  - Implemented the missing server-side `"resync"` payload handler in both `GuiBridge1122.receive` and 1.7.10 `GuiBridge.receive` (previously dropped by an early `if (!context.isClientSide()) return;`), triggering `menu.sendAllDataToRemote()` and `legacy.detectAndSendChanges()` once the client adopts a manually opened container.
+  - Synchronized `stateId` in `LegacyMenu1122.initializeContents` so subsequent clicks stay in sync with the server menu.
+- Fixed 1.12.2 powered furnaces (such as IC2 Electric Furnace) only smelting IC2 and vanilla items and failing to smelt 1.7.10 mod ores (e.g. HBM's Nuclear Tech Mod) or modern mod items:
+  - Added modern `RecipeManager` (`RecipeType.SMELTING`) fallback lookup (with per-manager cache and client/server support) and 1.7.10 `FurnaceRecipes` cross-version mirroring to `legacyconnector.v1_12_2.net.minecraft.item.crafting.FurnaceRecipes` (`getSmeltingResult`, `getSmeltingExperience`, and `getSmeltingList`).
+
+### 日本語
+- ATM9 実践テストで発生していた `ScalableCatsForce-3.3.1-build-0-with-library.jar` の 1.12.2 誤分類（`mods/1.12.2/` への自動移動による読み込みエラー）を修正：
+  - `LegacyJarInspector` に `isModernForgeServiceOrLibrary` 判定を追加し、`META-INF/MANIFEST.MF` の `FMLModType`（`LANGPROVIDER`、`GAMELIBRARY`、`LIBRARY` 等）または `META-INF/services/net.minecraftforge.forgespi.*` / `cpw.mods.modlauncher.*` / `net.neoforged.*` を持つ現代 Forge 1.20.1 ライブラリ・言語プロバイダ JAR をレガシー MOD として誤判定しないようにしました。
+- IC2（1.12.2）の機械が Jade で `IC2.te`、深層 IC2 鉱石が `深層IC2.resource` 等と表示される再発不具合を修正：
+  - `LegacyConnectorJadePlugin` にてすべての 1.12.2（`Legacy1122Block`）および 1.7.10（`LegacyBlockAdapter`）ブロックを Jade の `registration.usePickedResult(block)` へ登録し、Jade の `ObjectNameProvider` がブロック単体の共通キーではなく `getPickedResult()`（`getCloneItemStack` → `getPickBlock` / `TwinOreItem1122`）から機械別・鉱石別の正しいローカライズ名を取得するようにしました。
+- IC2（1.12.2）機械のクライアント同期失敗（加工完了後に UI を開いても完了しておらず、成果物欄をクリックするか 2 回目以降の加工完了時に初めて素材消費と成果物が同期される問題）を修正：
+  - `GuiBridge1122.receive`（および 1.7.10 の `GuiBridge.receive`）でサーバー宛の `"resync"` パケットが `if (!context.isClientSide()) return;` により破棄されていた不具合を修正し、手動オープンコンテナの採用後にサーバーから `menu.sendAllDataToRemote()` および `legacy.detectAndSendChanges()` で最新スロットと進捗を確実に再送するようにしました。
+  - `LegacyMenu1122.initializeContents` で `stateId` も同期するよう補強し、以降のクリック操作での不整合も防止しました。
+- IC2（1.12.2）の電気炉等でバニラおよび IC2 アイテムしか精錬できず、1.7.10 本家 HBM の鉱石や他 MOD のアイテムが精錬できなかった問題を修正：
+  - 1.12.2 の `FurnaceRecipes`（`getSmeltingResult`・`getSmeltingExperience`・`getSmeltingList`）に、現行 `RecipeManager`（`RecipeType.SMELTING`）へのフォールバック検索（サーバー・クライアント両対応キャッシュ付き）および 1.7.10 `FurnaceRecipes` からのクロスバージョン取り込みを追加しました。
+
 ## 1.0.0-rc18
 
 ### English

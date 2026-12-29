@@ -46,6 +46,15 @@ public final class LegacyConnectorJadePlugin implements IWailaPlugin {
     public void registerClient(IWailaClientRegistration registration) {
         registration.registerBlockComponent(new Blocks(), net.minecraft.world.level.block.Block.class);
         registration.registerEntityComponent(new Entities(), net.minecraft.world.entity.Entity.class);
+        // Legacy 1.7.10 / 1.12.2 blocks often encode distinct machines or ores per metadata / TileEntity (e.g. IC2's ic2:te and
+        // ic2:resource + their deepslate twins). Tell Jade to resolve their display name via getPickedResult() -> getCloneItemStack()
+        // instead of falling back to the block's single base description id ("ic2.te", "Deepslate ic2.resource").
+        for (var block : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
+            if (block instanceof dev.modding.legacyconnector.v1_12_2.adapter.Legacy1122Block
+                    || block instanceof dev.modding.legacyconnector.v1_7_10.adapter.LegacyBlockAdapter) {
+                registration.usePickedResult(block);
+            }
+        }
         // an entity hosted by a shared fallback type: name the legacy mod of its class, not the layer that registers the shared type
         registration.addTooltipCollectedCallback((box, accessor) -> {
             if (!(accessor instanceof EntityAccessor entity)) return;

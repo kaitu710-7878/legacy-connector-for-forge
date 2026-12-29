@@ -17,6 +17,13 @@ public class FurnaceRecipes {
     /** The input keys of the vanilla entries: modern recipes already, so never translated again. */
     private final java.util.Set<ItemStack> vanilla = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final java.util.concurrent.atomic.AtomicBoolean seeded = new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile int synced1710Count = -1;
+    private static volatile Object mcc$cacheOwner;
+    private static final java.util.Map<net.minecraft.world.item.Item, ModernSmelt> MCC$MODERN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record ModernSmelt(net.minecraft.world.item.ItemStack result, float experience) {
+        static final ModernSmelt NONE = new ModernSmelt(net.minecraft.world.item.ItemStack.EMPTY, 0.0F);
+    }
 
     public static FurnaceRecipes instance() {
         return INSTANCE;
@@ -37,9 +44,11 @@ public class FurnaceRecipes {
     }
 
     public ItemStack getSmeltingResult(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return ItemStack.EMPTY;
         Object[] s = RecipeBridge1122.smeltingFor(stack);
         if (s != null) return (ItemStack) s[1];
         seedVanilla();
+        syncCrossVersion1710();
         synchronized (smeltingList) {
             for (var e : smeltingList.entrySet()) {
                 ItemStack in = e.getKey();
@@ -48,20 +57,102 @@ public class FurnaceRecipes {
                 }
             }
         }
-        return ItemStack.EMPTY;
+        ModernSmelt modern = mcc$modernSmelting(stack);
+        return modern.result().isEmpty() ? ItemStack.EMPTY : dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.fromModern(modern.result().copy());
     }
 
     public float getSmeltingExperience(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0.0F;
         Object[] s = RecipeBridge1122.smeltingFor(stack);
         if (s != null) return (Float) s[2];
         ItemStack r = getSmeltingResult(stack);
         Float xp = r.isEmpty() ? null : experienceList.get(r);
-        return xp == null ? 0.0F : xp;
+        if (xp != null) return xp;
+        return mcc$modernSmelting(stack).experience();
     }
 
     public java.util.Map<ItemStack, ItemStack> getSmeltingList() {
         seedVanilla();
+        syncCrossVersion1710();
         return smeltingList;
+    }
+
+    /**
+     * Looks up smelting recipes in the active modern {@code RecipeManager} (covering 1.7.10 mods such as HBM, modern 1.20.1 mods,
+     * data packs, and KubeJS) so 1.12.2 powered furnaces (e.g. IC2 Electric Furnace) can smelt any item smelt-able in a vanilla furnace.
+     */
+    private static ModernSmelt mcc$modernSmelting(ItemStack input) {
+        if (input == null || input.isEmpty()) return ModernSmelt.NONE;
+        net.minecraft.world.level.Level level = null;
+        net.minecraft.world.item.crafting.RecipeManager manager = null;
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server != null) {
+            level = server.overworld();
+            manager = server.getRecipeManager();
+        } else if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient()) {
+            level = ClientRecipeAccess.level();
+            if (level != null) manager = level.getRecipeManager();
+        }
+        if (level == null || manager == null) return ModernSmelt.NONE;
+        if (mcc$cacheOwner != manager) {
+            MCC$MODERN.clear();
+            mcc$cacheOwner = manager;
+        }
+        net.minecraft.world.item.ItemStack modern = dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.toModern(input);
+        if (modern.isEmpty()) return ModernSmelt.NONE;
+        final net.minecraft.world.level.Level queryLevel = level;
+        final net.minecraft.world.item.crafting.RecipeManager queryManager = manager;
+        return MCC$MODERN.computeIfAbsent(modern.getItem(), item -> {
+            try {
+                var in = new net.minecraft.world.SimpleContainer(new net.minecraft.world.item.ItemStack(item));
+                return queryManager.getRecipeFor(net.minecraft.world.item.crafting.RecipeType.SMELTING, in, queryLevel)
+                        .map(r -> new ModernSmelt(r.getResultItem(queryLevel.registryAccess()).copy(), r.getExperience()))
+                        .orElse(ModernSmelt.NONE);
+            } catch (RuntimeException e) {
+                return ModernSmelt.NONE;
+            }
+        });
+    }
+
+    private static final class ClientRecipeAccess {
+        static net.minecraft.world.level.Level level() {
+            return net.minecraft.client.Minecraft.getInstance().level;
+        }
+    }
+
+    /**
+     * Mirrors 1.7.10 {@code FurnaceRecipes} entries (such as HBM ores) into this 1.12.2 smelting table as external entries
+     * (marked in {@code vanilla} so {@link RecipeBridge1122} never re-emits duplicate data pack JSONs).
+     */
+    private void syncCrossVersion1710() {
+        try {
+            var recipes1710 = legacyconnector.v1_7_10.net.minecraft.item.crafting.FurnaceRecipes.smelting();
+            java.util.Map<?, ?> list1710 = recipes1710.getSmeltingList();
+            int size = list1710.size();
+            if (size == synced1710Count) return;
+            synced1710Count = size;
+            for (var entry : list1710.entrySet()) {
+                if (!(entry.getKey() instanceof legacyconnector.v1_7_10.net.minecraft.item.ItemStack in17)
+                        || !(entry.getValue() instanceof legacyconnector.v1_7_10.net.minecraft.item.ItemStack out17)) continue;
+                net.minecraft.world.item.ItemStack modernIn = legacyconnector.v1_7_10.net.minecraft.item.ItemStack.mcc$toModern(in17);
+                net.minecraft.world.item.ItemStack modernOut = legacyconnector.v1_7_10.net.minecraft.item.ItemStack.mcc$toModern(out17);
+                if (modernIn.isEmpty() || modernOut.isEmpty()) continue;
+                ItemStack in112 = dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.fromModern(modernIn);
+                if (in112.isEmpty() || listed(in112)) continue;
+                ItemStack out112 = dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.fromModern(modernOut);
+                if (out112.isEmpty()) continue;
+                float xp = 0.0F;
+                try {
+                    xp = recipes1710.getSmeltingExperience(out17);
+                } catch (RuntimeException ignored) {
+                }
+                smeltingList.put(in112, out112);
+                experienceList.put(out112, xp);
+                vanilla.add(in112);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // 1.7.10 runtime not initialized yet or unavailable
+        }
     }
 
     /**

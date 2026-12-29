@@ -159,6 +159,7 @@ public class LegacyMenu1122 extends AbstractContainerMenu {
             for (int i = 0; i < n; i++) getSlot(i).set(items.get(i));
         }
         setCarried(carried);
+        for (int guard = 0; getStateId() != stateId && guard < 32768; guard++) incrementStateId();
     }
 
     /** The set-slot packet went through {@code Container.putStackInSlot} (a mod's override sees it). */

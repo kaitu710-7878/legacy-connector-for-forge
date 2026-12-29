@@ -72,6 +72,36 @@ public final class LegacyJarInspector {
     }
 
     /**
+     * Modern Forge 1.17+ / 1.20.1+ language providers, game libraries, and ModLauncher / ForgeSPI services (for example
+     * ScalableCatsForce / kotori_scala) carry no {@code META-INF/mods.toml} and reference {@code net/minecraftforge/fml/*},
+     * which would otherwise look like a 1.12.2 jar. Recognize them by their {@code FMLModType} manifest header or modern
+     * service provider entries so they stay with the host loader.
+     */
+    static boolean isModernForgeServiceOrLibrary(ZipFile zip) {
+        ZipEntry manifestEntry = zip.getEntry("META-INF/MANIFEST.MF");
+        if (manifestEntry != null) {
+            try (InputStream in = zip.getInputStream(manifestEntry)) {
+                String modType = new Manifest(in).getMainAttributes().getValue("FMLModType");
+                if (modType != null && !modType.isBlank()) {
+                    return true;
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // malformed manifest: fall through to service entry check
+            }
+        }
+        Enumeration<? extends ZipEntry> entries = zip.entries();
+        while (entries.hasMoreElements()) {
+            String name = entries.nextElement().getName();
+            if (name.startsWith("META-INF/services/net.minecraftforge.forgespi.")
+                    || name.startsWith("META-INF/services/cpw.mods.modlauncher.")
+                    || name.startsWith("META-INF/services/net.neoforged.")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * A jar nested in a Forge 1.20.1 jar. One whose {@code mods.toml} names no Minecraft version, no Forge version and no data pack format
      * ({@code loaderVersion = "*"}, no dependencies: Dynamic Crosshair's API) says nothing about its version by itself, but it was built with the jar
      * around it. Left as it was, FML took it for a library below the game's layer, and its first use of a Minecraft class failed with an
@@ -117,6 +147,9 @@ public final class LegacyJarInspector {
             if (legacyPlatformJar(zip)) return null;
             if (zip.getEntry(Provenance.RESOURCE) != null) {
                 DERIVATIVES.add(path);
+                return null;
+            }
+            if (isModernForgeServiceOrLibrary(zip)) {
                 return null;
             }
             boolean modern1201 = pinsModernForge1201(zip);
