@@ -68,8 +68,14 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     public ItemStack(NBTTagCompound tag) {
         this((Item) null);
         if (tag != null && tag.hasKey("id")) {
-            var found = dev.modding.legacyconnector.v1_12_2.bridge.Registries1122.ITEMS.getValue(
-                    new legacyconnector.v1_12_2.net.minecraft.util.ResourceLocation(tag.getString("id")));
+            Item found;
+            if (tag.hasKey("id", 99)) {
+                found = Item.getItemById(tag.getShort("id"));
+            } else {
+                String idStr = tag.getString("id");
+                found = idStr.isEmpty() ? null : dev.modding.legacyconnector.v1_12_2.bridge.Registries1122.ITEMS.getValue(
+                        new legacyconnector.v1_12_2.net.minecraft.util.ResourceLocation(idStr));
+            }
             if (found != null) {
                 this.item = found;
                 this.stackSize = tag.getByte("Count");
@@ -826,8 +832,22 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     }
 
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
+        if (mcc$backing != null) {
+            stackSize = mcc$backing.getCount();
+            if (mcc$backing.isDamageableItem()) itemDamage = mcc$backing.getDamageValue();
+            mcc$refreshTag(false);
+        }
         var name = item == null ? null : item.getRegistryName();
-        tag.setString("id", name == null ? "minecraft:air" : name.toString());
+        String idStr;
+        if (name != null) {
+            idStr = name.toString();
+        } else if (item != null && item.mcc$vanillaModern != null) {
+            var modernKey = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.mcc$vanillaModern);
+            idStr = modernKey == null ? "minecraft:air" : modernKey.toString();
+        } else {
+            idStr = "minecraft:air";
+        }
+        tag.setString("id", idStr);
         tag.setByte("Count", (byte) stackSize);
         tag.setShort("Damage", (short) itemDamage);
         if (stackTagCompound != null) tag.setTag("tag", stackTagCompound);

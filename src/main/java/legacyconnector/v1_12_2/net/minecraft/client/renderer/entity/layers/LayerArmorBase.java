@@ -57,8 +57,10 @@ public abstract class LayerArmorBase<T extends ModelBase> implements LayerRender
         if (pieceSite.listed() && pieceSite.active()) pieceSite.fire(entity, slotIn);
         ItemStack stack = entity.getItemStackFromSlot(slotIn);
         if (!(stack.getItem() instanceof ItemArmor armor) || armor.getEquipmentSlot() != slotIn) return;
-        // vanilla armour is drawn by the modern renderer's own armour layer
-        if (armor instanceof dev.modding.legacyconnector.v1_12_2.bridge.Vanilla1122.VanillaArmor) return;
+        // vanilla armour is drawn by the modern renderer's own armour layer on vanilla mobs/players,
+        // but legacy 1.12.2 entities (MobHost1122, e.g. LittleMaidReengaged) have no modern armour layer of their own
+        if (armor instanceof dev.modding.legacyconnector.v1_12_2.bridge.Vanilla1122.VanillaArmor
+                && !(entity.mcc$modern() instanceof dev.modding.legacyconnector.v1_12_2.entity.MobHost1122)) return;
         T model = getModelFromSlot(slotIn);
         model = getArmorModelHook(entity, stack, slotIn, model);
         if (model == null) return;

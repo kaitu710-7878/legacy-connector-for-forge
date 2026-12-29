@@ -1309,6 +1309,30 @@ public final class Vanilla1122 {
         VanillaArmor(legacyconnector.v1_12_2.net.minecraft.item.ItemArmor.ArmorMaterial m, legacyconnector.v1_12_2.net.minecraft.inventory.EntityEquipmentSlot slot) {
             super(m, m == legacyconnector.v1_12_2.net.minecraft.item.ItemArmor.ArmorMaterial.LEATHER ? 0 : 1, slot);
         }
+
+        /** Resolves modern vanilla (e.g. netherite) and modern 1.20.1 mod armor textures for legacy 1.12.2 entity armor layers. */
+        public String getArmorTexture(legacyconnector.v1_12_2.net.minecraft.item.ItemStack stack,
+                legacyconnector.v1_12_2.net.minecraft.entity.Entity entity,
+                legacyconnector.v1_12_2.net.minecraft.inventory.EntityEquipmentSlot slot, String type) {
+            if (!(this.mcc$vanillaModern instanceof net.minecraft.world.item.ArmorItem modernArmor)) return null;
+            var modernStack = Stacks1122.toModern(stack);
+            var modernEntity = entity == null ? null : entity.mcc$modern();
+            var modernSlot = legacyconnector.v1_12_2.net.minecraft.entity.EntityLivingBase.mcc$slot(slot);
+            String custom = modernArmor.getArmorTexture(modernStack, modernEntity, modernSlot, type);
+            if (custom != null) return custom;
+            String matName = modernArmor.getMaterial().getName();
+            if (matName == null || matName.isEmpty()) return null;
+            String domain = "minecraft";
+            String texture = matName;
+            int idx = matName.indexOf(':');
+            if (idx != -1) {
+                domain = matName.substring(0, idx);
+                texture = matName.substring(idx + 1);
+            }
+            int layer = slot == legacyconnector.v1_12_2.net.minecraft.inventory.EntityEquipmentSlot.LEGS ? 2 : 1;
+            return String.format("%s:textures/models/armor/%s_layer_%d%s.png", domain, texture, layer,
+                    type == null ? "" : String.format("_%s", type));
+        }
     }
 
     /** 1.12's ItemSpectralArrow: shoots a spectral arrow. */

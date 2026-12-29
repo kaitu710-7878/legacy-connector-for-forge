@@ -638,11 +638,20 @@ public final class Registries1122 {
                     }
                 }
             }
-            if (v == null && key != null && type == Item.class && !BRIDGED_NAMESPACES.isEmpty() && BRIDGED_NAMESPACES.contains(key.getNamespace())) {
-                // an item of a modern mod a bridge stands in for a legacy library with (Patchouli's guide book): wrapped like a vanilla one
+            if (v == null && key != null && type == Item.class && !"minecraft".equals(key.getNamespace())) {
+                // Any native 1.20.1 mod item (or cross-version 1.7.10 item) saved into a 1.12.2 NBT inventory (such as
+                // LittleMaidReengaged's maid inventory) must resolve on reload instead of returning null and vanishing.
                 var id = net.minecraft.resources.ResourceLocation.tryBuild(key.getNamespace(), key.getPath());
-                var modern = id == null ? java.util.Optional.<net.minecraft.world.item.Item>empty() : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id);
-                if (modern.isPresent()) v = (V) Vanilla1122.itemForModern(modern.get());
+                var host = net.minecraft.core.registries.BuiltInRegistries.ITEM;
+                if (id != null && host.containsKey(id)) {
+                    var modern = dev.modding.legacyconnector.core.host.HostRegistries.get(host, id);
+                    if (!(modern instanceof dev.modding.legacyconnector.v1_12_2.adapter.Legacy1122Item)
+                            && !(modern instanceof dev.modding.legacyconnector.v1_12_2.adapter.Legacy1122BlockItem)) {
+                        v = (V) (!BRIDGED_NAMESPACES.isEmpty() && BRIDGED_NAMESPACES.contains(key.getNamespace())
+                                ? Vanilla1122.itemForModern(modern)
+                                : Vanilla1122.standIn(modern));
+                    }
+                }
             }
             if (v == null && key != null && type == legacyconnector.v1_12_2.net.minecraft.item.crafting.IRecipe.class) {
                 // a recipe of the game (vanilla's were in 1.12's registry): its view, not registered (the recipes change with every reload)
