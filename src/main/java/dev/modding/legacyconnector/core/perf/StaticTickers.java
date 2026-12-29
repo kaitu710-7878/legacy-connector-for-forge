@@ -24,6 +24,10 @@ public final class StaticTickers {
     }
 
     private static int failures;
+    // Invoked reflectively instead of widening m_156406_ via Access Transformer so optimization mods that target
+    // LevelChunk#updateBlockEntityTicker with a PRIVATE @Overwrite never fail visibility conformity checks.
+    private static volatile java.lang.reflect.Method updateTickerMethod;
+    private static volatile boolean updateTickerLookedUp;
 
     /** Whether the chunk must not give this block entity a ticker. */
     public static boolean noTicker(BlockEntity be) {
@@ -38,12 +42,32 @@ public final class StaticTickers {
         try {
             // only the chunk that holds this very block entity (a copy in another mod's virtual level has no LevelChunk of its own)
             if (level.getChunk(be.getBlockPos()) instanceof LevelChunk chunk && chunk.getBlockEntities().get(be.getBlockPos()) == be) {
-                chunk.updateBlockEntityTicker(be);
+                invokeUpdateBlockEntityTicker(chunk, be);
             }
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | ReflectiveOperationException e) {
             // keeps its ticker (the old, slower path)
             if (failures++ < 3) LoggerFactory.getLogger("LegacyConnector/TileEntities").warn("Could not drop the ticker of a static tile entity at {}: {}",
                     be.getBlockPos(), e.toString());
+        }
+    }
+
+    private static void invokeUpdateBlockEntityTicker(LevelChunk chunk, BlockEntity be) throws ReflectiveOperationException {
+        java.lang.reflect.Method method = updateTickerMethod;
+        if (method == null && !updateTickerLookedUp) {
+            for (String name : new String[]{"m_156406_", "updateBlockEntityTicker"}) {
+                try {
+                    java.lang.reflect.Method candidate = LevelChunk.class.getDeclaredMethod(name, BlockEntity.class);
+                    candidate.setAccessible(true);
+                    method = candidate;
+                    break;
+                } catch (NoSuchMethodException ignored) {
+                }
+            }
+            updateTickerMethod = method;
+            updateTickerLookedUp = true;
+        }
+        if (method != null) {
+            method.invoke(chunk, be);
         }
     }
 }

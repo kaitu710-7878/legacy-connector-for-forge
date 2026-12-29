@@ -245,5 +245,15 @@ class OptimizationAndModpackCompatTest {
         // Guard against stale META-INF/services entries (e.g. deleted Forestry CE plugin) that crash ServiceLoader on startup.
         assertNull(getClass().getClassLoader().getResource("META-INF/services/forestry.api.plugin.IForestryPlugin"),
                 "Stale META-INF/services/forestry.api.plugin.IForestryPlugin must not exist without LegacyForestryPlugin");
+
+        // Guard against widening private vanilla methods overwritten by Canary / Lithium / Radium via PRIVATE @Overwrite.
+        try (InputStream atIn = getClass().getClassLoader().getResourceAsStream("META-INF/accesstransformer.cfg")) {
+            assertNotNull(atIn, "Missing META-INF/accesstransformer.cfg");
+            String atText = new String(atIn.readAllBytes(), StandardCharsets.UTF_8);
+            assertFalse(atText.contains("m_157582_"),
+                    "PersistentEntitySectionManager.m_157582_ (processPendingLoads) must not be widened in accesstransformer.cfg (breaks Canary PRIVATE @Overwrite)");
+            assertFalse(atText.contains("m_156406_"),
+                    "LevelChunk.m_156406_ (updateBlockEntityTicker) must not be widened in accesstransformer.cfg");
+        }
     }
 }

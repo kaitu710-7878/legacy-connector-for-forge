@@ -18,6 +18,10 @@ public final class EntityLoading {
     private static final long COOLDOWN_MS = 10_000;
     private record Key(int level, long chunk) {}
     private static final java.util.Map<Key, Long> GAVE_UP = new java.util.concurrent.ConcurrentHashMap<>();
+    // Invoked reflectively instead of widening m_157582_ via Access Transformer: Canary / Lithium / Radium apply
+    // a PRIVATE @Overwrite to PersistentEntitySectionManager.processPendingLoads(), which crashes Mixin if an AT makes it public.
+    private static volatile java.lang.reflect.Method processPendingLoadsMethod;
+    private static volatile boolean processPendingLoadsLookedUp;
 
     private EntityLoading() {
     }
@@ -46,15 +50,37 @@ public final class EntityLoading {
             Long until = GAVE_UP.get(key);
             if (until != null && now < until) return false;
             while (pending(manager, chunk) && System.currentTimeMillis() < deadline) {
-                manager.processPendingLoads();
+                if (!invokeProcessPendingLoads(manager)) break;
                 if (!pending(manager, chunk)) break;
                 Thread.sleep(1);
             }
             if (pending(manager, chunk)) GAVE_UP.put(key, System.currentTimeMillis() + COOLDOWN_MS);
             return true;
-        } catch (RuntimeException | LinkageError | InterruptedException e) {
+        } catch (RuntimeException | LinkageError | InterruptedException | ReflectiveOperationException e) {
             return false;
         }
+    }
+
+    private static boolean invokeProcessPendingLoads(net.minecraft.world.level.entity.PersistentEntitySectionManager<?> manager)
+            throws ReflectiveOperationException {
+        java.lang.reflect.Method method = processPendingLoadsMethod;
+        if (method == null && !processPendingLoadsLookedUp) {
+            for (String name : new String[]{"m_157582_", "processPendingLoads"}) {
+                try {
+                    java.lang.reflect.Method candidate = net.minecraft.world.level.entity.PersistentEntitySectionManager.class
+                            .getDeclaredMethod(name);
+                    candidate.setAccessible(true);
+                    method = candidate;
+                    break;
+                } catch (NoSuchMethodException ignored) {
+                }
+            }
+            processPendingLoadsMethod = method;
+            processPendingLoadsLookedUp = true;
+        }
+        if (method == null) return false;
+        method.invoke(manager);
+        return true;
     }
 
     private static boolean pending(net.minecraft.world.level.entity.PersistentEntitySectionManager<?> manager, long key) {

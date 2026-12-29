@@ -1,5 +1,19 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc24
+
+### English
+- Fixed server-side `MixinApplyError` / `InvalidMixinException` crash on world load with **Canary** (`canary.mixins.json:ai.replace_streams.storage.PersistentEntitySectionManagerMixin`):
+  - `META-INF/accesstransformer.cfg` previously widened vanilla's private `PersistentEntitySectionManager#processPendingLoads()` (`m_157582_`) to `public`, causing Canary's `PRIVATE @Overwrite` on `m_157582_` to fail Mixin's visibility conformity check (`cannot reduce visibiliy of PUBLIC target method`).
+  - Removed `PersistentEntitySectionManager m_157582_` (and proactively `LevelChunk m_156406_` / `updateBlockEntityTicker`) from `META-INF/accesstransformer.cfg` and switched `EntityLoading` and `StaticTickers` to invoke them via cached reflective `Method` lookups (supporting both SRG and Mojang names) without altering vanilla method visibility.
+  - Added regression assertions in `OptimizationAndModpackCompatTest` to ensure these private server methods are not widened by the Access Transformer.
+
+### 日本語
+- ワールド読み込み時に **Canary**（`canary.mixins.json:ai.replace_streams.storage.PersistentEntitySectionManagerMixin`）と併用すると `InvalidMixinException`（`PRIVATE @Overwrite method m_157582_ ... cannot reduce visibiliy of PUBLIC target method`）でクラッシュする不具合を修正：
+  - `META-INF/accesstransformer.cfg` で本来 `private` である `PersistentEntitySectionManager#processPendingLoads()`（`m_157582_`）を `public` 化していたため、Canary 側の `private @Overwrite` が可視性チェックでエラーになっていました。
+  - `META-INF/accesstransformer.cfg` から `PersistentEntitySectionManager m_157582_` および予防的に `LevelChunk m_156406_`（`updateBlockEntityTicker`）を削除し、`EntityLoading`・`StaticTickers` からバニラ可視性を変更せずキャッシュ済みリフレクション（SRG/Mojang 両名対応）で呼び出すように変更しました。
+  - `OptimizationAndModpackCompatTest` に、これらの `private` メソッドが Access Transformer で `public` 化されていないことを検証する回帰テストを追加しました。
+
 ## 1.0.0-rc23
 
 ### English
