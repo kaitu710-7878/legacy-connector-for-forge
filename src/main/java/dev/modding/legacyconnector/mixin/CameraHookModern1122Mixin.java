@@ -1,4 +1,5 @@
 package dev.modding.legacyconnector.mixin;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -12,8 +13,6 @@ import dev.modding.legacyconnector.v1_12_2.bridge.CoremodSitesModern1122;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 /**
  * Coremod hook sites (generic, {@code CoremodSitesModern1122.Client.VIEW_DISTANCE}, {@code CAMERA_CLIP}): 1.12.2 coremods answer the third person camera
@@ -25,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public abstract class CameraHookModern1122Mixin {
     @Shadow private Entity entity;
 
-    @ModifyConstant(method = "setup", constant = @Constant(doubleValue = 4.0D), require = 0)
+    @ModifyExpressionValue(method = "setup", at = @At(value = "CONSTANT", args = "doubleValue=4.0"), require = 0)
     private double legacyconnector$coremodModernViewDistance(double value, @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) float partialTick) {
         return CoremodSitesModern1122.Client.VIEW_DISTANCE.listed()
                 ? CoremodSitesModern1122.Client.viewDistance(entity, partialTick, (float) value) : value;

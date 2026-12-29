@@ -226,8 +226,9 @@ class OptimizationAndModpackCompatTest {
                                             "Non-composable @Redirect forbidden in main config mixin " + entry + "." + m.name);
                                 }
                                 if ("Lorg/spongepowered/asm/mixin/injection/ModifyConstant;".equals(ann.desc)) {
-                                    assertTrue(mixinPriority >= 1500,
-                                            "@ModifyConstant mixin " + entry + " must declare priority >= 1500 so native modpack @ModifyConstant mixins (e.g. TooFast, Apotheosis, PacketFixer) apply first");
+                                    assertFalse(true,
+                                            "Exclusive @ModifyConstant forbidden in " + entry + "." + m.name
+                                                    + " (conflicts with native modpack @ModifyConstant mixins such as Anvil Never Too Expensive, I'm Fast, TooFast, Nolijium; use @ModifyExpressionValue(at = @At(value = \"CONSTANT\", ...)) instead)");
                                 }
                             }
                         }
@@ -241,5 +242,8 @@ class OptimizationAndModpackCompatTest {
                 assertTrue(clientNames.contains("EmbeddiumSliceHeldFluidMixin"));
             }
         }
+        // Guard against stale META-INF/services entries (e.g. deleted Forestry CE plugin) that crash ServiceLoader on startup.
+        assertNull(getClass().getClassLoader().getResource("META-INF/services/forestry.api.plugin.IForestryPlugin"),
+                "Stale META-INF/services/forestry.api.plugin.IForestryPlugin must not exist without LegacyForestryPlugin");
     }
 }

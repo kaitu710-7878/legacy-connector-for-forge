@@ -1,12 +1,11 @@
 package dev.modding.legacyconnector.mixin;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import net.minecraft.client.Minecraft;
 import dev.modding.legacyconnector.v1_7_10.bridge.CoremodSites;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -36,7 +35,7 @@ public abstract class MinecraftAttackMixin {
         }
     }
 
-    @ModifyConstant(method = "startUseItem", constant = @Constant(intValue = 4), require = 0)
+    @ModifyExpressionValue(method = "startUseItem", at = @At(value = "CONSTANT", args = "intValue=4"), require = 0)
     private int legacyconnector$coremodRightClickDelay(int ticks) {
         return CoremodSites.Client.RIGHT_CLICK_DELAY.listed() ? CoremodSites.Client.rightClickDelay(ticks) : ticks;
     }

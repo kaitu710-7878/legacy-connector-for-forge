@@ -1,4 +1,5 @@
 package dev.modding.legacyconnector.mixin;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -12,8 +13,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 /**
  * Coremod hook sites (generic, {@code CoremodSitesModern1122}): 1.12.2 coremods answer the numbers of the server's vehicle move checks (the 100 of
@@ -27,12 +26,12 @@ public abstract class ServerGamePacketListenerHookModern1122Mixin {
     /** True while handleMoveVehicle asks noBlocksAround (the player's own floating check uses it too, with the game's number). */
     @Unique private boolean legacyconnector$vehicleFloatCheck;
 
-    @ModifyConstant(method = "handleMoveVehicle", constant = @Constant(doubleValue = 100.0), require = 0)
+    @ModifyExpressionValue(method = "handleMoveVehicle", at = @At(value = "CONSTANT", args = "doubleValue=100.0"), require = 0)
     private double legacyconnector$coremodModernVehicleSpeed(double value) {
         return CoremodSitesModern1122.VEHICLE_SPEED.listed() ? CoremodSitesModern1122.vehicleConstant(CoremodSitesModern1122.VEHICLE_SPEED, player, value) : value;
     }
 
-    @ModifyConstant(method = "handleMoveVehicle", constant = @Constant(doubleValue = 0.0625), require = 0)
+    @ModifyExpressionValue(method = "handleMoveVehicle", at = @At(value = "CONSTANT", args = "doubleValue=0.0625"), require = 0)
     private double legacyconnector$coremodModernVehicleThreshold(double value) {
         return CoremodSitesModern1122.VEHICLE_THRESHOLD.listed() ? CoremodSitesModern1122.vehicleConstant(CoremodSitesModern1122.VEHICLE_THRESHOLD, player, value) : value;
     }
@@ -49,7 +48,7 @@ public abstract class ServerGamePacketListenerHookModern1122Mixin {
         }
     }
 
-    @ModifyConstant(method = "noBlocksAround", constant = @Constant(doubleValue = 0.0625), require = 0)
+    @ModifyExpressionValue(method = "noBlocksAround", at = @At(value = "CONSTANT", args = "doubleValue=0.0625"), require = 0)
     private double legacyconnector$coremodModernVehicleFloatBox(double value) {
         return legacyconnector$vehicleFloatCheck ? CoremodSitesModern1122.vehicleConstant(CoremodSitesModern1122.VEHICLE_THRESHOLD, player, value) : value;
     }

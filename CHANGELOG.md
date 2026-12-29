@@ -1,5 +1,21 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc23
+
+### English
+- Fixed startup `ServiceConfigurationError` when **Forestry Community Edition (1.20.1)** is installed (`Provider dev.modding.legacyconnector.compat.forestry.LegacyForestryPlugin not found`):
+  - Removed the stale `META-INF/services/forestry.api.plugin.IForestryPlugin` service descriptor whose implementation class was no longer present.
+- Eliminated all remaining `@ModifyConstant` conflicts with native 1.20.1 mods (**Anvil Never Too Expensive (`ante`)**, **I'm Fast (`imfast`)**, **TooFast**, **Apotheosis**, **PacketFixer**, etc.):
+  - Because Sponge Mixin treats `@ModifyConstant` as an exclusive injector (higher priority skips lower priority and crashes the skipped mod with `InjectionError`), converted all 21 remaining `@ModifyConstant` mixins (`AnvilMenuCostHookMixin`, `AnvilScreenCostHookMixin`, `ServerGamePacketListenerHookModern1122Mixin`, `CompressionDecoderLimitMixin`, `CompressionEncoderLimitMixin`, `Varint21FrameDecoderMixin`, `Varint21LengthFieldPrependerMixin`, etc.) to composable MixinExtras `@ModifyExpressionValue(at = @At(value = "CONSTANT", ...), require = 0)`.
+  - Updated `OptimizationAndModpackCompatTest` to forbid `@ModifyConstant` across all Legacy Connector mixins and verify no stale Forestry service file remains.
+
+### 日本語
+- 現代版 **Forestry Community Edition (1.20.1)** 導入時に起動時 `ServiceConfigurationError`（`Provider dev.modding.legacyconnector.compat.forestry.LegacyForestryPlugin not found`）でクラッシュする不具合を修正：
+  - 実装クラスが存在しない孤立した `META-INF/services/forestry.api.plugin.IForestryPlugin` を削除しました。
+- **Anvil Never Too Expensive (`ante`)**・**I'm Fast (`imfast`)**・**TooFast**・**Apotheosis**・**PacketFixer** 等の現代 1.20.1 MOD との `@ModifyConstant` 競合クラッシュを完全根絶：
+  - Sponge Mixin の `@ModifyConstant` は排他インジェクタのため、`priority = 1500` の Legacy Connector 側が `priority = 1000` の他 MOD 側をスキップさせて `InjectionError` を引き起こしていました。
+  - 残っていた全 21 個の `@ModifyConstant` 使用 Mixin（`AnvilMenuCostHookMixin`・`AnvilScreenCostHookMixin`・`ServerGamePacketListenerHookModern1122Mixin`・`CompressionDecoderLimitMixin`・`Varint21FrameDecoderMixin` 等）をすべて競合しない MixinExtras `@ModifyExpressionValue(at = @At(value = "CONSTANT", ...), require = 0)` へ移行し、`OptimizationAndModpackCompatTest` に `@ModifyConstant` 全面禁止および孤立 Forestry サービスファイル検出の回帰テストを追加しました。
+
 ## 1.0.0-rc22
 
 ### English

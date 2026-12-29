@@ -1,11 +1,11 @@
 package dev.modding.legacyconnector.mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import net.minecraft.client.gui.screens.Screen;
 import dev.modding.legacyconnector.mixinplugin.CoremodHook;
 import dev.modding.legacyconnector.v1_12_2.client.CoremodSitesRender1122;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 /**
  * Coremod hook site (generic, {@code CoremodSitesRender1122.SCREEN_BACKGROUND}): 1.12.2 coremods answered the gradient colours of the darkened background
@@ -14,12 +14,12 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 @CoremodHook
 @Mixin(value = Screen.class, priority = 1500)
 public abstract class ScreenRender1122Mixin {
-    @ModifyConstant(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphics;)V", constant = @Constant(intValue = -1072689136), require = 0)
+    @ModifyExpressionValue(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphics;)V", at = @At(value = "CONSTANT", args = "intValue=-1072689136"), require = 0)
     private int legacyconnector$coremodRender1122BackgroundTop(int value) {
         return CoremodSitesRender1122.SCREEN_BACKGROUND.listed() ? CoremodSitesRender1122.screenBackground(value, false) : value;
     }
 
-    @ModifyConstant(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphics;)V", constant = @Constant(intValue = -804253680), require = 0)
+    @ModifyExpressionValue(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphics;)V", at = @At(value = "CONSTANT", args = "intValue=-804253680"), require = 0)
     private int legacyconnector$coremodRender1122BackgroundBottom(int value) {
         return CoremodSitesRender1122.SCREEN_BACKGROUND.listed() ? CoremodSitesRender1122.screenBackground(value, true) : value;
     }

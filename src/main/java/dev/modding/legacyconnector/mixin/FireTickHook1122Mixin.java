@@ -1,8 +1,8 @@
 package dev.modding.legacyconnector.mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import net.minecraft.world.level.block.FireBlock;
-import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import dev.modding.legacyconnector.mixinplugin.CoremodHook;
 import dev.modding.legacyconnector.v1_12_2.bridge.CoremodSitesMore1122;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Mixin;
 @CoremodHook
 @Mixin(value = FireBlock.class, priority = 1500)
 public abstract class FireTickHook1122Mixin {
-    @ModifyConstant(method = "getFireTickDelay", constant = @Constant(intValue = 30), require = 0)
+    @ModifyExpressionValue(method = "getFireTickDelay", at = @At(value = "CONSTANT", args = "intValue=30"), require = 0)
     private static int legacyconnector$coremodFireTick(int value) {
         return CoremodSitesMore1122.FIRE_TICK.listed() ? CoremodSitesMore1122.fireTick(value) : value;
     }

@@ -1,10 +1,10 @@
 package dev.modding.legacyconnector.mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import dev.modding.legacyconnector.v1_7_10.bridge.CoremodSites;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import dev.modding.legacyconnector.mixinplugin.CoremodHook;
 
 /**
@@ -14,7 +14,7 @@ import dev.modding.legacyconnector.mixinplugin.CoremodHook;
 @CoremodHook
 @Mixin(value = FireworkRocketEntity.class, priority = 1500)
 public abstract class FireworkRocketLiftHookMixin {
-    @ModifyConstant(method = "tick", constant = @Constant(doubleValue = 0.04), require = 0)
+    @ModifyExpressionValue(method = "tick", at = @At(value = "CONSTANT", args = "doubleValue=0.04"), require = 0)
     private double legacyconnector$coremodFireworkLift(double lift) {
         return CoremodSites.FIREWORK_LIFT.listed() ? CoremodSites.fireworkLift((FireworkRocketEntity) (Object) this, lift) : lift;
     }

@@ -1,4 +1,5 @@
 package dev.modding.legacyconnector.mixin;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import net.minecraft.server.level.ServerPlayer;
 import dev.modding.legacyconnector.v1_12_2.bridge.CoremodSites1122;
@@ -52,8 +53,7 @@ public abstract class PlayerMovementExhaustionHookMixin {
     }
 
     /** Coremod hook site (generic, {@code CoremodSitesGame1122.FLOWN}): the airborne branch's 25 cm test; the hooks see the move first. */
-    @org.spongepowered.asm.mixin.injection.ModifyConstant(method = "checkMovementStatistics",
-            constant = @org.spongepowered.asm.mixin.injection.Constant(intValue = 25), require = 0)
+    @ModifyExpressionValue(method = "checkMovementStatistics", at = @At(value = "CONSTANT", args = "intValue=25"), require = 0)
     private int legacyconnector$coremodFlown(int threshold, double dx, double dy, double dz) {
         if (dev.modding.legacyconnector.v1_12_2.bridge.CoremodSitesGame1122.FLOWN.listed() && (Object) this instanceof ServerPlayer sp) {
             dev.modding.legacyconnector.v1_12_2.bridge.CoremodSitesGame1122.flown(sp, dx, dy, dz);

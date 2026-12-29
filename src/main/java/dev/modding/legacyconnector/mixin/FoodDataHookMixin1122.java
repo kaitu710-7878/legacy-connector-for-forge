@@ -1,13 +1,12 @@
 package dev.modding.legacyconnector.mixin;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
 import dev.modding.legacyconnector.v1_12_2.bridge.CoremodSites1122;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -33,7 +32,7 @@ public abstract class FoodDataHookMixin1122 {
         if (changed != value) cir.setReturnValue(changed);
     }
 
-    @ModifyConstant(method = "eat(IF)V", constant = @Constant(intValue = 20), require = 0)
+    @ModifyExpressionValue(method = "eat(IF)V", at = @At(value = "CONSTANT", args = "intValue=20"), require = 0)
     private int legacyconnector$coremodFoodMax(int max) {
         return CoremodSites1122.FOOD_MAX.listed() ? CoremodSites1122.foodMax((FoodData) (Object) this, max) : max;
     }
@@ -43,7 +42,7 @@ public abstract class FoodDataHookMixin1122 {
         return CoremodSites1122.EXHAUSTION_ADDED.listed() ? CoremodSites1122.exhaustionAdded((FoodData) (Object) this, amount) : amount;
     }
 
-    @ModifyConstant(method = "addExhaustion", constant = @Constant(floatValue = 40.0F), require = 0)
+    @ModifyExpressionValue(method = "addExhaustion", at = @At(value = "CONSTANT", args = "floatValue=40.0"), require = 0)
     private float legacyconnector$coremodExhaustionCap(float cap) {
         return CoremodSites1122.EXHAUSTION_CAP.listed() ? CoremodSites1122.exhaustionCap((FoodData) (Object) this, cap) : cap;
     }
