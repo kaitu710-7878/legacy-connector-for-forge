@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * handleMoveVehicle keeps those numbers. A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(ServerGamePacketListenerImpl.class)
+@Mixin(value = ServerGamePacketListenerImpl.class, priority = 1500)
 public abstract class ServerGamePacketListenerHookModern1122Mixin {
     @Shadow public ServerPlayer player;
     /** True while handleMoveVehicle asks noBlocksAround (the player's own floating check uses it too, with the game's number). */

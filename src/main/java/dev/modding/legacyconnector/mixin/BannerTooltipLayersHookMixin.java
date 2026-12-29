@@ -12,7 +12,7 @@ import dev.modding.legacyconnector.mixinplugin.CoremodHook;
  * banner tooltip lists. A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(BannerItem.class)
+@Mixin(value = BannerItem.class, priority = 1500)
 public abstract class BannerTooltipLayersHookMixin {
     @ModifyConstant(method = "appendHoverTextFromBannerBlockEntityTag", constant = @Constant(intValue = 6), require = 0)
     private static int legacyconnector$coremodBannerTooltipLayers(int limit) {

@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * players alone (0.5). A no-op without such hooks.
  */
 @CoremodHook
-@Mixin(targets = "net.minecraft.world.entity.monster.Spider$SpiderTargetGoal")
+@Mixin(targets = "net.minecraft.world.entity.monster.Spider$SpiderTargetGoal", priority = 1500)
 public abstract class SpiderLightHookMixin extends NearestAttackableTargetGoal<net.minecraft.world.entity.LivingEntity> {
     private SpiderLightHookMixin(Mob mob) {
         super(mob, net.minecraft.world.entity.LivingEntity.class, true);

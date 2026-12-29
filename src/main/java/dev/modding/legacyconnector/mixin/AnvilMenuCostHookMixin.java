@@ -12,7 +12,7 @@ import dev.modding.legacyconnector.mixinplugin.CoremodHook;
  * refuses a repair. A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(AnvilMenu.class)
+@Mixin(value = AnvilMenu.class, priority = 1500)
 public abstract class AnvilMenuCostHookMixin {
     @ModifyConstant(method = "createResult", constant = @Constant(intValue = 40), require = 0)
     private int legacyconnector$coremodMaxCost(int cost) {

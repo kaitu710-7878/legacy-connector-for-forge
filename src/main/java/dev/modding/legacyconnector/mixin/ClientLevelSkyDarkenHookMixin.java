@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * 0.2 of the method (in {@code cos * 2 + 0.2}) stays. A no-op without such a hook. Client only.
  */
 @CoremodHook
-@Mixin(ClientLevel.class)
+@Mixin(value = ClientLevel.class, priority = 1500)
 public abstract class ClientLevelSkyDarkenHookMixin {
     @ModifyReturnValue(method = "getSkyDarken", at = @At("RETURN"))
     private float legacyconnector$skyBrightness(float value) {

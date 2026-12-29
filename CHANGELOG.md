@@ -1,5 +1,17 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc20
+
+### English
+- Fixed startup `MixinApplyError` / `InjectionError` crash when combined with mods using `@ModifyConstant` on vanilla methods (such as **TooFast**'s `toofast_VehicleMaxSpeed(D)D` in ATM9 and Project Infinity, as well as similar mods like Apotheosis or PacketFixer):
+  - `legacyconnector.mixins.json` sorts alphabetically before `toofast.mixins.json`, so `ServerGamePacketListenerHookModern1122Mixin` (and other `@ModifyConstant` mixins) previously ran at default `priority = 1000` and consumed the constant before other mods' `@ModifyConstant` injectors could match it.
+  - Raised `@Mixin(..., priority = 1500)` on all 23 `@ModifyConstant` mixins (all carrying `require = 0`), including `ServerGamePacketListenerHookModern1122Mixin`, `AnvilMenuCostHookMixin`, `AnvilScreenCostHookMixin`, `CompressionDecoderLimitMixin`, `CompressionEncoderLimitMixin`, `Varint21FrameDecoderMixin`, `Varint21LengthFieldPrependerMixin`, etc., and enforced this invariant in `OptimizationAndModpackCompatTest`.
+
+### 日本語
+- **TooFast**（`toofast_VehicleMaxSpeed(D)D`）等の `@ModifyConstant` を使用する現代 MOD と併用した際に ATM9 や Project Infinity で発生していた起動時 `InjectionError` クラッシュを修正：
+  - `legacyconnector.mixins.json` がアルファベット順で `toofast.mixins.json` より先に適用されるため、デフォルト `priority = 1000` の `ServerGamePacketListenerHookModern1122Mixin` 等が定数（`100.0D` 等）を先に置換してしまい、後続 MOD の `@ModifyConstant` が定数を見つけられずクラッシュしていました。
+  - `ServerGamePacketListenerHookModern1122Mixin` をはじめとする全 23 個の `@ModifyConstant` 使用 Mixin（`AnvilMenuCostHookMixin`、`AnvilScreenCostHookMixin`、`CompressionDecoderLimitMixin`、`Varint21FrameDecoderMixin` 等、`require = 0` 付き）に `priority = 1500` を設定して現代 MOD 側の `@ModifyConstant` が先に適用されるようにし、`OptimizationAndModpackCompatTest` に回帰検証を追加しました。
+
 ## 1.0.0-rc19
 
 ### English

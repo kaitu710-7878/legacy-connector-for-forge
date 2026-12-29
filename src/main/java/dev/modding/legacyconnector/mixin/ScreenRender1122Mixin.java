@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * behind screens in a world (GuiScreen.drawWorldBackground). Here the same hooks answer vanilla's. A no-op without such hooks.
  */
 @CoremodHook
-@Mixin(Screen.class)
+@Mixin(value = Screen.class, priority = 1500)
 public abstract class ScreenRender1122Mixin {
     @ModifyConstant(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphics;)V", constant = @Constant(intValue = -1072689136), require = 0)
     private int legacyconnector$coremodRender1122BackgroundTop(int value) {

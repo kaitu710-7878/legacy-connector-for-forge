@@ -13,7 +13,7 @@ import dev.modding.legacyconnector.mixinplugin.CoremodHook;
  * has the same calls in another order (swimming, diving, in water, sprinting, crouching, walking). No-ops without hooks.
  */
 @CoremodHook
-@Mixin(net.minecraft.world.entity.player.Player.class)
+@Mixin(value = net.minecraft.world.entity.player.Player.class, priority = 1500)
 public abstract class PlayerMovementExhaustionHookMixin {
     private static final String CAUSE = "Lnet/minecraft/world/entity/player/Player;causeFoodExhaustion(F)V";
 

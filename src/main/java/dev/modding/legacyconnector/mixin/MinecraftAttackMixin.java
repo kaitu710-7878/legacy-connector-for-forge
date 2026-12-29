@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * button) and changed the delay between right clicks. Without the hook list (no 1.7.10 client jar to read the coremods against):
  * MOD-SPECIFIC COMPAT (Fisk's Superheroes): the same left click hook, see {@code compat.fiskheroes.FiskHeroesClient}; a no-op without the mod.
  */
-@Mixin(Minecraft.class)
+@Mixin(value = Minecraft.class, priority = 1500)
 public abstract class MinecraftAttackMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true, require = 0)
     private void legacyconnector$fiskLeftClick(CallbackInfoReturnable<Boolean> cir) {

@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Without the hook list: MOD-SPECIFIC COMPAT (Fisk's Superheroes): its coremod asked {@code ASMHooks.getHealRate} for the number of ticks between natural
  * heals (healing factors heal faster, some powers not at all). See {@code compat.fiskheroes.FiskHeroesHooks}; a no-op without the mod.
  */
-@Mixin(FoodData.class)
+@Mixin(value = FoodData.class, priority = 1500)
 public abstract class FoodDataHealRateMixin {
     @Unique
     private Player legacyconnector$player;

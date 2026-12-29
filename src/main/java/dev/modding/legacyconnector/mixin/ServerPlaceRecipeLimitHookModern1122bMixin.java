@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * without such a hook.
  */
 @CoremodHook
-@Mixin(ServerPlaceRecipe.class)
+@Mixin(value = ServerPlaceRecipe.class, priority = 1500)
 public abstract class ServerPlaceRecipeLimitHookModern1122bMixin {
     @ModifyConstant(method = "getStackSize", constant = @Constant(intValue = Integer.MAX_VALUE), require = 0)
     private int legacyconnector$coremodModernRecipeStackLimit(int value) {

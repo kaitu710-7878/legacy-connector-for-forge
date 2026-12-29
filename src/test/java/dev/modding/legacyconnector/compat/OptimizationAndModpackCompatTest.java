@@ -200,6 +200,19 @@ class OptimizationAndModpackCompatTest {
                         assertNotNull(classIn, "Compiled mixin class missing: " + classRes);
                         ClassNode node = new ClassNode();
                         new ClassReader(classIn.readAllBytes()).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                        int mixinPriority = 1000;
+                        List<AnnotationNode> classAnns = new ArrayList<>();
+                        if (node.visibleAnnotations != null) classAnns.addAll(node.visibleAnnotations);
+                        if (node.invisibleAnnotations != null) classAnns.addAll(node.invisibleAnnotations);
+                        for (AnnotationNode ann : classAnns) {
+                            if ("Lorg/spongepowered/asm/mixin/Mixin;".equals(ann.desc) && ann.values != null) {
+                                for (int i = 0; i + 1 < ann.values.size(); i += 2) {
+                                    if ("priority".equals(ann.values.get(i)) && ann.values.get(i + 1) instanceof Integer p) {
+                                        mixinPriority = p;
+                                    }
+                                }
+                            }
+                        }
                         for (MethodNode m : node.methods) {
                             List<AnnotationNode> anns = new ArrayList<>();
                             if (m.visibleAnnotations != null) anns.addAll(m.visibleAnnotations);
@@ -211,6 +224,10 @@ class OptimizationAndModpackCompatTest {
                                 if (mainConfig) {
                                     assertFalse("Lorg/spongepowered/asm/mixin/injection/Redirect;".equals(ann.desc),
                                             "Non-composable @Redirect forbidden in main config mixin " + entry + "." + m.name);
+                                }
+                                if ("Lorg/spongepowered/asm/mixin/injection/ModifyConstant;".equals(ann.desc)) {
+                                    assertTrue(mixinPriority >= 1500,
+                                            "@ModifyConstant mixin " + entry + " must declare priority >= 1500 so native modpack @ModifyConstant mixins (e.g. TooFast, Apotheosis, PacketFixer) apply first");
                                 }
                             }
                         }

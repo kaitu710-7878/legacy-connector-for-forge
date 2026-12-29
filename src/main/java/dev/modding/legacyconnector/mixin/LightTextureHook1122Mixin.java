@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * without such a hook.
  */
 @CoremodHook
-@Mixin(LightTexture.class)
+@Mixin(value = LightTexture.class, priority = 1500)
 public abstract class LightTextureHook1122Mixin {
     @Shadow @Final private NativeImage lightPixels;
     @Shadow private float blockLightRedFlicker;

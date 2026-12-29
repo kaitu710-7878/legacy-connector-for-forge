@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * mobs dance ({@code RenderGlobal.setPartying}, 1.21's {@code LevelRenderer.notifyNearbyEntities}, its 3.0). A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(LevelRenderer.class)
+@Mixin(value = LevelRenderer.class, priority = 1500)
 public abstract class LevelRendererPartyHookModern1122bMixin {
     @ModifyConstant(method = "notifyNearbyEntities", constant = @Constant(doubleValue = 3.0D), require = 0)
     private double legacyconnector$coremodModernPartyRange(double value) {

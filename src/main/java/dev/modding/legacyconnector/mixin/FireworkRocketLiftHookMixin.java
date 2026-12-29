@@ -12,7 +12,7 @@ import dev.modding.legacyconnector.mixinplugin.CoremodHook;
  * A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(FireworkRocketEntity.class)
+@Mixin(value = FireworkRocketEntity.class, priority = 1500)
 public abstract class FireworkRocketLiftHookMixin {
     @ModifyConstant(method = "tick", constant = @Constant(doubleValue = 0.04), require = 0)
     private double legacyconnector$coremodFireworkLift(double lift) {

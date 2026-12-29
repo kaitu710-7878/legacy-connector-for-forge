@@ -12,7 +12,7 @@ import dev.modding.legacyconnector.mixinplugin.CoremodHook;
  * replaced together with the container's. A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(AnvilScreen.class)
+@Mixin(value = AnvilScreen.class, priority = 1500)
 public abstract class AnvilScreenCostHookMixin {
     @ModifyConstant(method = "renderLabels", constant = @Constant(intValue = 40), require = 0)
     private int legacyconnector$coremodMaxCost(int cost) {

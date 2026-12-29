@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * legacy content, had a configuration-phase packet that size). The receiving end needs {@link Varint21FrameDecoderMixin}, which this mod
  * applies on both sides.
  */
-@Mixin(Varint21LengthFieldPrepender.class)
+@Mixin(value = Varint21LengthFieldPrepender.class, priority = 1500)
 public abstract class Varint21LengthFieldPrependerMixin {
     @ModifyConstant(method = "encode(Lio/netty/channel/ChannelHandlerContext;Lio/netty/buffer/ByteBuf;Lio/netty/buffer/ByteBuf;)V",
             constant = @Constant(intValue = 3), require = 0)

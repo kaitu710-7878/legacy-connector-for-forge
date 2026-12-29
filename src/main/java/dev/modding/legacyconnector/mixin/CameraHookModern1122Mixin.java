@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  * A no-op without such a hook.
  */
 @CoremodHook
-@Mixin(Camera.class)
+@Mixin(value = Camera.class, priority = 1500)
 public abstract class CameraHookModern1122Mixin {
     @Shadow private Entity entity;
 
