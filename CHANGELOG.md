@@ -1,5 +1,17 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc22
+
+### English
+- Fixed persistent `InjectionError` with **Nolijium**'s `@Local`-wrapped `@ModifyConstant` on `LightTexture#updateLightTexture` (`0.04F`):
+  - Because MixinExtras `SugarWrapper` (`@Local`) defers `@ModifyConstant` injection past standard `@ModifyConstant` injectors regardless of `@Mixin(priority)`, `LightTextureHook1122Mixin`'s `@ModifyConstant` on `0.04F` still consumed the constant before Nolijium ran.
+  - Converted all 4 `@ModifyConstant` injectors in `LightTextureHook1122Mixin` (`0.95F`, `0.05F`, `0.04F`, `0.75F`) to composable MixinExtras `@ModifyExpressionValue(at = @At(value = "CONSTANT", args = "floatValue=..."), require = 0)`, preserving the underlying constant instructions so Nolijium and other lightmap mods compose cleanly.
+
+### 日本語
+- **Nolijium** の `@Local` 付き `@ModifyConstant`（`LightTexture#updateLightTexture` の `0.04F`）との間で `priority = 1500` でも残っていた起動時 `InjectionError` を修正：
+  - MixinExtras の `SugarWrapper`（`@Local`）でラップされた `@ModifyConstant` は `@Mixin(priority)` に関わらず通常の `@ModifyConstant` より後に実行されるため、`LightTextureHook1122Mixin` の `@ModifyConstant` が先に `0.04F` 定数を消費していました。
+  - `LightTextureHook1122Mixin` 内の 4 つの `@ModifyConstant`（`0.95F`、`0.05F`、`0.04F`、`0.75F`）をすべて競合しない MixinExtras `@ModifyExpressionValue(at = @At(value = "CONSTANT", args = "floatValue=..."), require = 0)` に移行し、元の定数命令を壊さずに Nolijium 等と共存できるようにしました。
+
 ## 1.0.0-rc21
 
 ### English

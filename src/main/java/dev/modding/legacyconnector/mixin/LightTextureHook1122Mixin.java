@@ -1,5 +1,6 @@
 package dev.modding.legacyconnector.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -15,9 +16,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -37,22 +36,22 @@ public abstract class LightTextureHook1122Mixin {
         legacyconnector$colourLerp = CoremodLightmap1122.any() ? CoremodLightmap1122.colourLerp() : null;
     }
 
-    @ModifyConstant(method = "updateLightTexture", constant = @Constant(floatValue = 0.95F), require = 0)
+    @ModifyExpressionValue(method = "updateLightTexture", at = @At(value = "CONSTANT", args = "floatValue=0.95"), require = 0)
     private float legacyconnector$coremodLightmapSkyFactor(float value) {
         return CoremodLightmap1122.any() ? CoremodLightmap1122.constant(CoremodLightmap1122.SKY_FACTOR, value) : value;
     }
 
-    @ModifyConstant(method = "updateLightTexture", constant = @Constant(floatValue = 0.05F), require = 0)
+    @ModifyExpressionValue(method = "updateLightTexture", at = @At(value = "CONSTANT", args = "floatValue=0.05"), require = 0)
     private float legacyconnector$coremodLightmapSkyBase(float value) {
         return CoremodLightmap1122.any() ? CoremodLightmap1122.constant(CoremodLightmap1122.SKY_BASE, value) : value;
     }
 
-    @ModifyConstant(method = "updateLightTexture", constant = @Constant(floatValue = 0.04F), require = 0)
+    @ModifyExpressionValue(method = "updateLightTexture", at = @At(value = "CONSTANT", args = "floatValue=0.04"), require = 0)
     private float legacyconnector$coremodLightmapColourFactor(float value) {
         return legacyconnector$colourLerp != null ? legacyconnector$colourLerp[0] : value;
     }
 
-    @ModifyConstant(method = "updateLightTexture", constant = @Constant(floatValue = 0.75F), require = 0)
+    @ModifyExpressionValue(method = "updateLightTexture", at = @At(value = "CONSTANT", args = "floatValue=0.75"), require = 0)
     private float legacyconnector$coremodLightmapColourBase(float value) {
         return legacyconnector$colourLerp != null ? legacyconnector$colourLerp[1] : value;
     }
