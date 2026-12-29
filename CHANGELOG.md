@@ -1,5 +1,15 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc21
+
+### English
+- Fixed startup `MixinTransformerError` / `InjectionError` with **Nolijium** (`nolijium.mixins.json:lexforge20.common.LightTextureMixin`) and prevented the entire class of alphabetical-order Mixin conflicts against native 1.20.1 mods:
+  - Set `"priority": 1500` at the top level of `legacyconnector.mixins.json` (and explicitly on `LightTextureNightVisionHookMixin`), so native 1.20.1 modpack mixins (which run at default `priority = 1000` and may rely on `@ModifyConstant`, `@Slice`, `@Redirect`, or `@Overwrite` anchors) apply first before Legacy Connector's hooks compose onto the target methods.
+
+### 日本語
+- **Nolijium**（`nolijium.mixins.json:lexforge20.common.LightTextureMixin`）との併用時に発生していた起動時 `InjectionError` クラッシュを修正し、現代 1.20.1 MOD とのアルファベット順 Mixin 適用競合を根本解消：
+  - `legacyconnector.mixins.json` のトップレベルに `"priority": 1500` を設定（および `LightTextureNightVisionHookMixin` にも明示）することで、デフォルト `priority = 1000` で動作する現代 1.20.1 MOD の `@ModifyConstant`・`@Slice`・`@Redirect`・`@Overwrite` が常に先に正常適用され、その後に Legacy Connector のフックが安全に合成されるようにしました。
+
 ## 1.0.0-rc20
 
 ### English

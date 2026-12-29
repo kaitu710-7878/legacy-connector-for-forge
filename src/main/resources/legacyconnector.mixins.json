@@ -4,6 +4,7 @@
   "refmap": "legacyconnector.refmap.json",
   "package": "dev.modding.legacyconnector.mixin",
   "compatibilityLevel": "JAVA_17",
+  "priority": 1500,
   "plugin": "dev.modding.legacyconnector.mixinplugin.LegacyMixinPlugin",
   "mixins": [
     "AdvancementHook1122Mixin",

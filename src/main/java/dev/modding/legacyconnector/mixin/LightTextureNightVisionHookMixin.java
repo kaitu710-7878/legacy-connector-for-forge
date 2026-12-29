@@ -18,7 +18,7 @@ import dev.modding.legacyconnector.mixinplugin.CoremodHook;
  * counts the player as having night vision, and how strong the effect is (night vision without the potion). A no-op without such hooks.
  */
 @CoremodHook
-@Mixin(LightTexture.class)
+@Mixin(value = LightTexture.class, priority = 1500)
 public abstract class LightTextureNightVisionHookMixin {
     @WrapOperation(method = "updateLightTexture", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/LocalPlayer;hasEffect(Lnet/minecraft/world/effect/MobEffect;)Z"), require = 0)
