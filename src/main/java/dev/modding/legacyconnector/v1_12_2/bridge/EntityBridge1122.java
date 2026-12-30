@@ -54,8 +54,19 @@ public final class EntityBridge1122 {
     public static Entity wrap(net.minecraft.world.entity.Entity modern) {
         if (modern == null) return null;
         if (modern instanceof dev.modding.legacyconnector.core.host.LegacyPartEntity part && part.legacy() instanceof Entity legacy) return legacy;
+        if (dev.modding.legacyconnector.core.perf.Perf.ENTITY_VIEW_CACHE
+                && modern instanceof dev.modding.legacyconnector.core.perf.LegacySlot slot
+                && slot.legacyconnector$slot1122() instanceof Entity cached) {
+            return cached;
+        }
         Entity view = ENTITIES.get(modern);
-        if (view != null) return view;
+        if (view != null) {
+            if (dev.modding.legacyconnector.core.perf.Perf.ENTITY_VIEW_CACHE
+                    && modern instanceof dev.modding.legacyconnector.core.perf.LegacySlot slot) {
+                slot.legacyconnector$setSlot1122(view);
+            }
+            return view;
+        }
         Entity inFlight = INITIALIZING.get().get(modern);
         if (inFlight != null) return inFlight;
         if (CREATING.get().contains(modern)) return null;
@@ -92,6 +103,10 @@ public final class EntityBridge1122 {
                 // a vanilla class that mods' mixins changed: the view gets back what it saved
                 dev.modding.legacyconnector.v1_12_2.entity.MixedViews1122.restore(view, modern);
                 ENTITIES.put(modern, view);
+                if (dev.modding.legacyconnector.core.perf.Perf.ENTITY_VIEW_CACHE
+                        && modern instanceof dev.modding.legacyconnector.core.perf.LegacySlot slot) {
+                    slot.legacyconnector$setSlot1122(view);
+                }
             } finally {
                 init.remove(modern);
             }
@@ -112,7 +127,13 @@ public final class EntityBridge1122 {
 
     /** The view already made for a modern entity, or null (no view is created). */
     public static Entity existing(net.minecraft.world.entity.Entity modern) {
-        return modern == null ? null : ENTITIES.get(modern);
+        if (modern == null) return null;
+        if (dev.modding.legacyconnector.core.perf.Perf.ENTITY_VIEW_CACHE
+                && modern instanceof dev.modding.legacyconnector.core.perf.LegacySlot slot
+                && slot.legacyconnector$slot1122() instanceof Entity cached) {
+            return cached;
+        }
+        return ENTITIES.get(modern);
     }
 
     /**

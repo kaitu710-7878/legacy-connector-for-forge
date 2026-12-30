@@ -205,15 +205,31 @@ public final class Stacks1122 {
         return root;
     }
 
-    private static final Map<net.minecraft.world.item.ItemStack, ItemStack> VIEWS = Collections.synchronizedMap(new WeakHashMap<>());
+    /** Fallback table only for unit tests where {@link ItemStack.CapabilityHolder} Mixin is not applied; values never hold strong key refs there. */
+    private static final Map<net.minecraft.world.item.ItemStack, ItemStack> FALLBACK_VIEWS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<net.minecraft.world.item.ItemStack, WeakReference<ItemStack>> FALLBACK_WEAK_VIEWS =
+            dev.modding.legacyconnector.core.LegacyConfig.perfWeakStackViews1122()
+                    ? Collections.synchronizedMap(new WeakHashMap<>()) : null;
+    private static final boolean WEAK_VIEWS_ENABLED = dev.modding.legacyconnector.core.LegacyConfig.perfWeakStackViews1122();
     private static final Set<ItemStack> TOUCHED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    /** Keeps non-Mixin backing stacks alive while a dirty view still awaits {@link #flushViews()}. */
+    private static final Map<ItemStack, net.minecraft.world.item.ItemStack> TOUCHED_BACKING = Collections.synchronizedMap(new IdentityHashMap<>());
 
+    @SuppressWarnings("unchecked")
     public static ItemStack view(net.minecraft.world.item.ItemStack stack) {
         if (stack == null || stack.isEmpty()) return ItemStack.EMPTY;
-        ItemStack view = VIEWS.get(stack);
-        if (view == null && WEAK_VIEWS != null) {
-            var ref = WEAK_VIEWS.get(stack);
-            view = ref == null ? null : ref.get();
+        ItemStack.CapabilityHolder holder = (Object) stack instanceof ItemStack.CapabilityHolder h ? h : null;
+        ItemStack view = null;
+        if (holder != null) {
+            Object stored = holder.legacyconnector$getView1122();
+            if (stored instanceof ItemStack direct) view = direct;
+            else if (stored instanceof WeakReference<?> ref) view = (ItemStack) ref.get();
+        } else {
+            view = FALLBACK_VIEWS.get(stack);
+            if (view == null && FALLBACK_WEAK_VIEWS != null) {
+                var ref = FALLBACK_WEAK_VIEWS.get(stack);
+                view = ref == null ? null : ref.get();
+            }
         }
         if (view != null && view.getItem() == legacyOf(stack.getItem())) {
             if (view.mcc$backing() != stack) view.mcc$rebind(stack); // it followed another stack (its capabilities)
@@ -222,25 +238,30 @@ public final class Stacks1122 {
         view = fromModern(stack);
         if (view.isEmpty()) return view;
         view.mcc$bind(stack);
-        if (WEAK_VIEWS != null) {
-            VIEWS.remove(stack);
-            WEAK_VIEWS.put(stack, new WeakReference<>(view));
+        if (holder != null) {
+            holder.legacyconnector$setView1122(WEAK_VIEWS_ENABLED ? new WeakReference<>(view) : view);
+        } else if (FALLBACK_WEAK_VIEWS != null) {
+            FALLBACK_VIEWS.remove(stack);
+            FALLBACK_WEAK_VIEWS.put(stack, new WeakReference<>(view));
         } else {
-            VIEWS.put(stack, view);
+            FALLBACK_VIEWS.put(stack, view);
         }
         return view;
     }
 
-    private static final Map<net.minecraft.world.item.ItemStack, WeakReference<ItemStack>> WEAK_VIEWS =
-            dev.modding.legacyconnector.core.LegacyConfig.perfWeakStackViews1122()
-                    ? Collections.synchronizedMap(new WeakHashMap<>()) : null;
-
     public static void mcc$pin(ItemStack view) {
-        if (WEAK_VIEWS == null) return;
+        if (!WEAK_VIEWS_ENABLED) return;
         var backing = view.mcc$backing();
         if (backing == null || backing.isEmpty()) return;
-        var ref = WEAK_VIEWS.get(backing);
-        if (ref != null && ref.get() == view) VIEWS.put(backing, view);
+        if ((Object) backing instanceof ItemStack.CapabilityHolder holder) {
+            Object stored = holder.legacyconnector$getView1122();
+            if (stored instanceof WeakReference<?> ref && ref.get() == view) holder.legacyconnector$setView1122(view);
+            return;
+        }
+        if (FALLBACK_WEAK_VIEWS != null) {
+            var ref = FALLBACK_WEAK_VIEWS.get(backing);
+            if (ref != null && ref.get() == view) FALLBACK_VIEWS.put(backing, view);
+        }
     }
 
     private static Item legacyOf(net.minecraft.world.item.Item item) {
@@ -299,6 +320,8 @@ public final class Stacks1122 {
 
     public static void touched(ItemStack view) {
         TOUCHED.add(view);
+        var b = view.mcc$backing();
+        if (b != null && !((Object) b instanceof ItemStack.CapabilityHolder)) TOUCHED_BACKING.put(view, b);
     }
 
     public static void flushViews() {
@@ -313,6 +336,8 @@ public final class Stacks1122 {
                 v.mcc$commit();
             } catch (RuntimeException e) {
                 // ignore malformed tag commits
+            } finally {
+                TOUCHED_BACKING.remove(v);
             }
         }
     }

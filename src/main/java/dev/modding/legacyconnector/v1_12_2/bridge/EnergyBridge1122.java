@@ -123,12 +123,12 @@ public final class EnergyBridge1122 {
 
         @Override
         public int getEnergyStored() {
-            return Math.max(0, item.getEnergyStored(view()));
+            return Math.max(0, item.getEnergyStored(Stacks1122.view(stack)));
         }
 
         @Override
         public int getMaxEnergyStored() {
-            return Math.max(0, item.getMaxEnergyStored(view()));
+            return Math.max(0, item.getMaxEnergyStored(Stacks1122.view(stack)));
         }
 
         @Override

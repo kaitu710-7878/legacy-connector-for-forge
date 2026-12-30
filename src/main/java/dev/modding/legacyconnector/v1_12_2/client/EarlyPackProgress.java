@@ -42,13 +42,21 @@ public final class EarlyPackProgress {
         } catch (RuntimeException | LinkageError ignored) { state.meter = null; }
     }
 
+    /** Pulse the early window using the last recorded progress when EarlyPackProgress is active on this thread. */
+    public static boolean pulseIfActive() {
+        State state = ACTIVE.get();
+        if (state == null) return false;
+        tick(0);
+        return true;
+    }
+
     public static void tick(int visited) {
         State state = ACTIVE.get();
         if (state == null || state.ticking || System.nanoTime() < state.next) return;
         state.next = System.nanoTime() + INTERVAL;
         state.ticking = true;
         try {
-            if (state.meter != null) {
+            if (state.meter != null && visited > 0) {
                 state.meter.setAbsolute(visited);
                 state.meter.label(state.stage + ": " + visited + "/" + state.total);
             }
@@ -63,9 +71,9 @@ public final class EarlyPackProgress {
         } finally { state.ticking = false; }
     }
 
-    /** NeoForge's public tick polls events as part of painting. The stock 4.0 display exposes no
-     * repaint-only API, so bind its own runnable only when the exact expected provider and handoff
-     * fields are present. Other providers still poll events but never use this private bridge. */
+    /** Forge/NeoForge's public tick polls events as part of painting. Bind DisplayWindow's own
+     * repaint runnable only when the exact expected provider and handoff fields are present.
+     * Other providers still poll events but never use this private bridge. */
     private static void bindNativeRepaint(State state) {
         try {
             var unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
@@ -77,8 +85,7 @@ public final class EarlyPackProgress {
             if (provider == null || !provider.getClass().getName().equals("net.minecraftforge.fml.earlydisplay.DisplayWindow")) return;
             var owner = provider.getClass();
             var descriptor = owner.getModule().getDescriptor();
-            if (descriptor == null || !"fml_earlydisplay".equals(descriptor.name())
-                    || !"4.0.45".equals(descriptor.rawVersion().orElse(""))) return;
+            if (descriptor == null || (!"fmlearlydisplay".equals(descriptor.name()) && !"fml_earlydisplay".equals(descriptor.name()))) return;
             Field tickField = owner.getDeclaredField("windowTick");
             Field repaintField = owner.getDeclaredField("repaintTick");
             Field windowField = owner.getDeclaredField("window");

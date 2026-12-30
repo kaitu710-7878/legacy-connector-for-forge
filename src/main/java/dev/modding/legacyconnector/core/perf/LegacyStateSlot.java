@@ -8,4 +8,11 @@ public interface LegacyStateSlot {
     int legacyconnector$meta1710();
 
     void legacyconnector$setMeta1710(int metaPlusOne);
+
+    default Object legacyconnector$state1122() {
+        return null;
+    }
+
+    default void legacyconnector$setState1122(Object value) {
+    }
 }

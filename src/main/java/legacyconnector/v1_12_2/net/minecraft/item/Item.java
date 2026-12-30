@@ -30,6 +30,8 @@ public class Item extends IForgeRegistryEntry.Impl<Item> {
     protected boolean bFull3D;
     /** The modern item registered for this one (set by the bridge). */
     public Object mcc$modern;
+    /** Immutable snapshot of registered metadata -> modern item variants for lock-free runtime lookups. */
+    public volatile java.util.Map<Integer, net.minecraft.world.item.Item> mcc$variants;
     /** The modern vanilla item this one stands for, when it is a vanilla item. */
     public net.minecraft.world.item.Item mcc$vanillaModern;
     /** What a stand-in shows of another item's data as its own damage and tag keys, or null (nearly always). */

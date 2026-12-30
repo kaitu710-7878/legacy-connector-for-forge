@@ -10,6 +10,8 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class BlockStateSlotMixin implements LegacyStateSlot {
     @Unique
     private int legacyconnector$meta1710;
+    @Unique
+    private volatile Object legacyconnector$state1122;
 
     @Override
     public int legacyconnector$meta1710() {
@@ -19,5 +21,15 @@ public abstract class BlockStateSlotMixin implements LegacyStateSlot {
     @Override
     public void legacyconnector$setMeta1710(int metaPlusOne) {
         legacyconnector$meta1710 = metaPlusOne;
+    }
+
+    @Override
+    public Object legacyconnector$state1122() {
+        return legacyconnector$state1122;
+    }
+
+    @Override
+    public void legacyconnector$setState1122(Object value) {
+        legacyconnector$state1122 = value;
     }
 }

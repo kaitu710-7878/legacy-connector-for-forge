@@ -59,6 +59,9 @@ public final class ClassPreloader {
         long t0 = System.nanoTime();
         List<String> names = new ArrayList<>();
         boolean server = dedicatedServer();
+        String presentMods = System.getProperty("legacyconnector.presentLegacyMods", "");
+        boolean has1710 = presentMods.isEmpty() || presentMods.contains("1.7.10:");
+        boolean has1122 = presentMods.isEmpty() || presentMods.contains("1.12.2:");
         // each listed class's super class, interfaces and @OnlyIn side, read from its bytes (no class is loaded for it)
         java.util.Map<String, String[]> headers = new java.util.HashMap<>();
         int modules = 0;
@@ -67,7 +70,7 @@ public final class ClassPreloader {
                 boolean own = module.name().equals(ownModule);
                 if (!own && !translated(module.reference().location().orElse(null))) continue;
                 modules++;
-                collect(module, own, names, headers);
+                collect(module, own, has1710, has1122, names, headers);
             }
         } catch (RuntimeException e) {
             LoggerFactory.getLogger("LegacyConnector/Perf").debug("class preload: could not list the legacy modules", e);
@@ -87,14 +90,26 @@ public final class ClassPreloader {
             ClientTypes serverOnly = ClientTypes.serverOnly(headers);
             names.removeIf(n -> serverOnly.reaches(n.replace('.', '/')));
         }
+        // Skip classes whose direct superclass/interfaces come from an absent optional dependency (e.g. unloaded AE2/Forestry integration),
+        // preventing Forge EventSubclassTransformer ClassNotFoundException spam and avoiding useless classloading pressure.
+        java.util.Map<String, Boolean> parentPresent = new java.util.HashMap<>();
+        java.util.Map<String, String[]> headerSnapshot = headers;
+        names.removeIf(n -> hasMissingHierarchyParent(n.replace('.', '/'), headerSnapshot, loader, parentPresent));
         int otherSideSkipped = before - names.size();
+        String[] queue = names.toArray(new String[0]);
+        // Release temporary class-header graphs immediately so they do not stay live across bootstrap and class defining.
+        headers.clear();
+        headers = null;
+        parentPresent.clear();
+        names.clear();
+        names = null;
         long listed = System.nanoTime();
         awaitBootstrap(loader);
         long waited = System.nanoTime();
-        int threads = Math.max(2, Runtime.getRuntime().availableProcessors() - 2);
+        // Cap preload workers so they do not starve the main thread or thrash Mixin's single global transformer lock.
+        int threads = Math.min(6, Math.max(2, Runtime.getRuntime().availableProcessors() / 2));
         AtomicInteger next = new AtomicInteger();
         AtomicInteger failed = new AtomicInteger();
-        String[] queue = names.toArray(new String[0]);
         List<Thread> workers = new ArrayList<>();
         for (int i = 0; i < threads; i++) {
             Thread worker = new Thread(() -> {
@@ -281,11 +296,36 @@ public final class ClassPreloader {
         return jar > 0 && s.substring(0, jar).contains("/.legacyconnector/cache/");
     }
 
+    private static boolean hasMissingHierarchyParent(String internalName, java.util.Map<String, String[]> headers, ClassLoader loader,
+            java.util.Map<String, Boolean> cache) {
+        String[] h = headers.get(internalName);
+        if (h == null) return false;
+        for (String parent : h) {
+            if (parent == null || parent.startsWith("<") || parent.startsWith("java/") || parent.startsWith("javax/")
+                    || parent.startsWith("jdk/") || parent.startsWith("sun/") || parent.startsWith("net/minecraft/")
+                    || parent.startsWith("net/minecraftforge/") || parent.startsWith("com/mojang/")
+                    || parent.startsWith("com/google/") || parent.startsWith("org/apache/") || parent.startsWith("org/slf4j/")
+                    || parent.startsWith("it/unimi/") || parent.startsWith("io/netty/") || parent.startsWith("org/lwjgl/")
+                    || parent.startsWith("org/joml/") || parent.startsWith("org/objectweb/asm/")) continue;
+            if (headers.containsKey(parent)) {
+                if (hasMissingHierarchyParent(parent, headers, loader, cache)) return true;
+                continue;
+            }
+            Boolean ok = cache.computeIfAbsent(parent, p -> loader.getResource(p + ".class") != null);
+            if (!ok) return true;
+        }
+        return false;
+    }
+
     /**
      * The module's classes. The game layer's module readers ({@code securemodules}) do not list their contents, so the jar or folder
      * behind the module's {@code union:} location is read directly (its central directory; a development build's class folders).
      */
     private static void collect(ResolvedModule module, boolean own, List<String> out, java.util.Map<String, String[]> headers) {
+        collect(module, own, true, true, out, headers);
+    }
+
+    private static void collect(ResolvedModule module, boolean own, boolean has1710, boolean has1122, List<String> out, java.util.Map<String, String[]> headers) {
         List<Path> roots = roots(module.reference().location().orElse(null));
         if (roots.isEmpty()) return;
         List<String> entries = new ArrayList<>();
@@ -309,7 +349,7 @@ public final class ClassPreloader {
                         while (it.hasMoreElements()) {
                             var zipEntry = it.nextElement();
                             String entry = zipEntry.getName();
-                            String name = className(entry, own);
+                            String name = className(entry, own, has1710, has1122);
                             if (name != null && !inAny(name, mixinPackages)) {
                                 out.add(name);
                                 if (headers != null) {
@@ -329,7 +369,7 @@ public final class ClassPreloader {
         if (!entries.isEmpty()) {
             Set<String> mixinPackages = own ? Set.of() : mixinPackages(entries, files);
             for (String entry : entries) {
-                String name = className(entry, own);
+                String name = className(entry, own, has1710, has1122);
                 if (name != null && !inAny(name, mixinPackages)) {
                     out.add(name);
                     if (headers != null) {
@@ -352,10 +392,28 @@ public final class ClassPreloader {
 
     /** The class an entry holds, or null when it is not one to preload. */
     private static String className(String entry, boolean own) {
+        return className(entry, own, true, true);
+    }
+
+    private static String className(String entry, boolean own, boolean has1710, boolean has1122) {
         if (!entry.endsWith(".class") || entry.startsWith("META-INF/") || entry.endsWith("module-info.class") || entry.endsWith("package-info.class")) return null;
-        // the layer's own module: only the legacy API shim (its mixins, bridges and compat classes load when they are used)
-        if (own && !entry.startsWith("legacyconnector/")) return null;
+        if (own) {
+            // Only preload core Minecraft/Forge/FML shims of active legacy families; third-party mod compat shims load lazily on demand.
+            if (entry.startsWith("legacyconnector/v1_7_10/")) {
+                if (!has1710 || !isCoreShimEntry(entry, "legacyconnector/v1_7_10/")) return null;
+            } else if (entry.startsWith("legacyconnector/v1_12_2/")) {
+                if (!has1122 || !isCoreShimEntry(entry, "legacyconnector/v1_12_2/")) return null;
+            } else {
+                return null;
+            }
+        }
         return entry.substring(0, entry.length() - 6).replace('/', '.');
+    }
+
+    private static boolean isCoreShimEntry(String entry, String prefix) {
+        return entry.startsWith(prefix + "net/minecraft/")
+                || entry.startsWith(prefix + "net/minecraftforge/")
+                || entry.startsWith(prefix + "cpw/mods/fml/");
     }
 
     /** The jar or folders of a module location: {@code union:/C:/path/x.jar%23316!/} (one or more {@code %23}-joined paths), or {@code file:}. */

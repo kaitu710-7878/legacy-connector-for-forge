@@ -19,8 +19,17 @@ public final class WorldBridge1122 {
 
     private WorldBridge1122() {}
 
-    public static synchronized World wrap(Level level) {
+    public static World wrap(Level level) {
         if (level == null) return null;
+        if (dev.modding.legacyconnector.core.perf.Perf.WORLD_VIEW_CACHE
+                && level instanceof dev.modding.legacyconnector.core.perf.LegacySlot slot
+                && slot.legacyconnector$slot1122() instanceof World cached) {
+            return cached;
+        }
+        return wrapSlow(level);
+    }
+
+    private static synchronized World wrapSlow(Level level) {
         if (dev.modding.legacyconnector.core.VirtualLevels.isVirtual(level)) {
             var ref = VIRTUAL_WORLDS.get(level);
             World view = ref == null ? null : ref.get();
@@ -30,9 +39,14 @@ public final class WorldBridge1122 {
             }
             return view;
         }
-        return dev.modding.legacyconnector.core.LevelReleases.view(WORLDS, level, l -> l instanceof net.minecraft.server.level.ServerLevel ? new WorldServer(l)
+        World view = dev.modding.legacyconnector.core.LevelReleases.view(WORLDS, level, l -> l instanceof net.minecraft.server.level.ServerLevel ? new WorldServer(l)
                 // the client's level is a WorldClient (Minecraft.world)
                 : l.isClientSide() ? new legacyconnector.v1_12_2.net.minecraft.client.multiplayer.WorldClient(l) : new WorldView(l));
+        if (dev.modding.legacyconnector.core.perf.Perf.WORLD_VIEW_CACHE
+                && level instanceof dev.modding.legacyconnector.core.perf.LegacySlot slot) {
+            slot.legacyconnector$setSlot1122(view);
+        }
+        return view;
     }
 
     static {
@@ -43,6 +57,9 @@ public final class WorldBridge1122 {
     }
 
     private static synchronized void release(Level level) {
+        if (level instanceof dev.modding.legacyconnector.core.perf.LegacySlot slot) {
+            slot.legacyconnector$setSlot1122(null);
+        }
         dev.modding.legacyconnector.core.LevelReleases.release(WORLDS, level);
     }
 

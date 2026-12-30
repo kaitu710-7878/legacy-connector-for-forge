@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ItemStack.class)
 public abstract class ItemStackCapabilities1122Mixin implements CapabilityHolder {
     @Unique private CapabilityState legacyconnector$caps1122;
+    @Unique private Object legacyconnector$view1122;
 
     @Override
     public CapabilityState legacyconnector$getCaps1122() {
@@ -21,6 +22,16 @@ public abstract class ItemStackCapabilities1122Mixin implements CapabilityHolder
     @Override
     public void legacyconnector$setCaps1122(CapabilityState state) {
         legacyconnector$caps1122 = state;
+    }
+
+    @Override
+    public Object legacyconnector$getView1122() {
+        return legacyconnector$view1122;
+    }
+
+    @Override
+    public void legacyconnector$setView1122(Object view) {
+        legacyconnector$view1122 = view;
     }
 
     @Inject(method = "copy", at = @At("RETURN"))

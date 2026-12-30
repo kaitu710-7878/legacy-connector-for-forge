@@ -440,8 +440,24 @@ public final class Degraded {
         }
     }
 
+    private static final java.util.concurrent.ExecutorService REPORT_WRITER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "LegacyConnector-degraded-writer");
+                t.setDaemon(true);
+                t.setPriority(Thread.NORM_PRIORITY - 1);
+                return t;
+            });
+
     /** Logs the summary (INFO: header, then one line per owner and category) and rewrites the file. Never throws. */
     public static synchronized void finish(String phase) {
+        if (fileOverride != null) {
+            finishNow(phase);
+            return;
+        }
+        REPORT_WRITER.execute(() -> finishNow(phase));
+    }
+
+    private static synchronized void finishNow(String phase) {
         try {
             List<String> lines = summaryLines(5);
             if (lines.isEmpty()) {

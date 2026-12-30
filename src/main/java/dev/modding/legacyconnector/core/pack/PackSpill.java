@@ -32,6 +32,7 @@ final class PackSpill {
     private static boolean cleaned;
 
     private final String name;
+    private final Path customDir;
     private final AtomicLong end = new AtomicLong();
     private volatile Handle handle;
 
@@ -54,7 +55,12 @@ final class PackSpill {
     }
 
     PackSpill(String name) {
+        this(name, null);
+    }
+
+    PackSpill(String name, Path customDir) {
         this.name = name;
+        this.customDir = customDir;
     }
 
     /** Wraps a pack file's content: read from {@code source} the first time, from the scratch file after that. */
@@ -62,8 +68,83 @@ final class PackSpill {
         return disabled || source instanceof Uncached ? source : new Entry(source);
     }
 
+    /**
+     * Eagerly spills all cacheable entries in one buffered sequential pass and immediately releases their heap arrays.
+     * With ModernFix's dynamic_resources enabled, 90%+ of generated blockstate/model entries are never read during startup,
+     * so lazy spill-on-first-read would otherwise retain tens of MB of generated JSON/PNG byte[] arrays for the entire session.
+     */
+    void spillAll(java.util.Map<String, Supplier<byte[]>> files) {
+        if (disabled || files.isEmpty()) return;
+        FileChannel ch;
+        try {
+            ch = channel();
+        } catch (IOException | RuntimeException e) {
+            disabled = true;
+            LoggerFactory.getLogger("LegacyConnector/Pack").warn("Generated pack files stay in memory: the scratch file in {} cannot be written ({})", targetDir(), e.toString());
+            return;
+        }
+        ByteBuffer batch = ByteBuffer.allocate(64 * 1024);
+        long batchStart = end.get();
+        int visited = 0;
+        try {
+            for (var mapEntry : files.entrySet()) {
+                if ((++visited & 255) == 0) dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
+                Supplier<byte[]> supplier = mapEntry.getValue();
+                if (supplier == null || supplier instanceof Uncached) continue;
+                byte[] bytes;
+                try {
+                    bytes = supplier.get();
+                } catch (RuntimeException ex) {
+                    mapEntry.setValue(new Entry(supplier));
+                    continue;
+                }
+                if (bytes == null || bytes.length < MIN_BYTES) {
+                    final byte[] small = bytes;
+                    mapEntry.setValue(() -> small);
+                    continue;
+                }
+                long at = batchStart + batch.position();
+                if (bytes.length > batch.remaining()) {
+                    flushBatch(ch, batch, batchStart);
+                    batchStart += batch.position();
+                    batch.clear();
+                    at = batchStart;
+                }
+                if (bytes.length > batch.capacity()) {
+                    ByteBuffer direct = ByteBuffer.wrap(bytes);
+                    while (direct.hasRemaining()) ch.write(direct, batchStart + direct.position());
+                    at = batchStart;
+                    batchStart += bytes.length;
+                } else {
+                    batch.put(bytes);
+                }
+                end.set(batchStart + batch.position());
+                mapEntry.setValue(new Entry(at, bytes.length));
+            }
+            if (batch.position() > 0) {
+                flushBatch(ch, batch, batchStart);
+                batchStart += batch.position();
+                batch.clear();
+                end.set(batchStart);
+            }
+        } catch (IOException | RuntimeException e) {
+            disabled = true;
+            LoggerFactory.getLogger("LegacyConnector/Pack").warn("Generated pack batch spill stopped early in {} ({})", targetDir(), e.toString());
+        }
+    }
+
+    private static void flushBatch(FileChannel ch, ByteBuffer batch, long at) throws IOException {
+        batch.flip();
+        while (batch.hasRemaining()) ch.write(batch, at + batch.position());
+        batch.limit(batch.capacity());
+    }
+
     /** Content that may differ from one read to the next (late atlas definitions): never written to the scratch file. */
     interface Uncached extends Supplier<byte[]> {
+    }
+
+    private Path targetDir() {
+        return customDir != null ? customDir : dir();
     }
 
     private static Path dir() {
@@ -95,7 +176,7 @@ final class PackSpill {
         if (h != null) return h.channel;
         synchronized (this) {
             if (handle != null) return handle.channel;
-            Path dir = dir();
+            Path dir = targetDir();
             Files.createDirectories(dir);
             cleanStale(dir);
             Path file = dir.resolve(ProcessHandle.current().pid() + "-" + COUNTER.incrementAndGet() + "-" + name.replaceAll("[^A-Za-z0-9_]", "_") + ".bin");
@@ -147,6 +228,16 @@ final class PackSpill {
 
         Entry(Supplier<byte[]> source) {
             this.source = source;
+        }
+
+        Entry(long pos, int length) {
+            this.source = null;
+            this.pos = pos;
+            this.length = length;
+        }
+
+        boolean isSpilledForTest() {
+            return source == null && pos >= 0;
         }
 
         @Override

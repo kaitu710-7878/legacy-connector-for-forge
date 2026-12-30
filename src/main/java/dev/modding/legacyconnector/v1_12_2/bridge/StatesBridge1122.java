@@ -91,8 +91,20 @@ public final class StatesBridge1122 {
 
     /** The legacy state of a modern vanilla state by its 1.12 id and metadata, or null when 1.12 had no such block. */
     private static IBlockState vanillaToLegacy(BlockState state) {
+        boolean useSlot = dev.modding.legacyconnector.core.perf.Perf.BLOCK_LOOKUP_CACHE
+                && LEGACY_CHANGES.get() == 0
+                && state instanceof dev.modding.legacyconnector.core.perf.LegacyStateSlot;
+        if (useSlot) {
+            Object slotVal = ((dev.modding.legacyconnector.core.perf.LegacyStateSlot) state).legacyconnector$state1122();
+            if (slotVal != null) return slotVal == NONE ? null : (IBlockState) slotVal;
+        }
         Object known = TO_LEGACY.get(state);
-        if (known != null) return known == NONE ? null : (IBlockState) known;
+        if (known != null) {
+            if (useSlot && LEGACY_CHANGES.get() == 0) {
+                ((dev.modding.legacyconnector.core.perf.LegacyStateSlot) state).legacyconnector$setState1122(known);
+            }
+            return known == NONE ? null : (IBlockState) known;
+        }
         int changes = LEGACY_CHANGES.get();
         IBlockState out = null;
         try {
@@ -111,7 +123,11 @@ public final class StatesBridge1122 {
         }
         Object answer = out == null ? NONE : out;
         TO_LEGACY.put(state, answer);
-        if (LEGACY_CHANGES.get() != changes) TO_LEGACY.remove(state, answer); // looked up while a block was replaced
+        if (LEGACY_CHANGES.get() != changes) {
+            TO_LEGACY.remove(state, answer); // looked up while a block was replaced
+        } else if (useSlot && changes == 0) {
+            ((dev.modding.legacyconnector.core.perf.LegacyStateSlot) state).legacyconnector$setState1122(answer);
+        }
         return out;
     }
 

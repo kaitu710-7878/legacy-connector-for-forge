@@ -100,10 +100,15 @@ public final class ItemCapabilities1122 {
 
     private static boolean has(ItemStack stack, legacyconnector.v1_12_2.net.minecraftforge.common.capabilities.Capability<?> capability) {
         try {
-            return Stacks1122.fromModern(stack).getCapability(capability, null) != null;
+            return Stacks1122.view(stack).getCapability(capability, null) != null;
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
+    }
+
+    /** Read-only queries reuse the cached live view; simulated transfers use a detached copy so buggy providers cannot mutate the slot. */
+    private static legacyconnector.v1_12_2.net.minecraft.item.ItemStack readOnlyLegacy(ItemStack stack) {
+        return Stacks1122.view(stack);
     }
 
     /** The stack to ask: its live view when the call changes something, since many providers keep their state in the tag of the stack they were made for. */
@@ -113,7 +118,8 @@ public final class ItemCapabilities1122 {
 
     private record Energy(ItemStack stack) implements IEnergyStorage {
         private legacyconnector.v1_12_2.net.minecraftforge.energy.IEnergyStorage live() {
-            return live(true);
+            var s = readOnlyLegacy(stack).getCapability(CapabilityEnergy.ENERGY, null);
+            return s == null ? EMPTY : s;
         }
 
         private legacyconnector.v1_12_2.net.minecraftforge.energy.IEnergyStorage live(boolean simulate) {
@@ -162,7 +168,8 @@ public final class ItemCapabilities1122 {
 
     private record Items(ItemStack stack) implements IItemHandler {
         private IItemHandler live() {
-            return live(true);
+            var h = readOnlyLegacy(stack).getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+            return h == null ? new net.minecraftforge.items.ItemStackHandler(0) : BuiltinAdapters.wrapItems1122(h);
         }
 
         private IItemHandler live(boolean simulate) {

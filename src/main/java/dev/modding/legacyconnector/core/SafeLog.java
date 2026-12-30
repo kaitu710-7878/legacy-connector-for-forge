@@ -60,6 +60,22 @@ public final class SafeLog {
     }
 
     /**
+     * Zero-allocation fast path for per-event / per-callback boundaries: only formats {@code prefix + detail}
+     * when the current thread's log4j recursion depth actually became negative.
+     */
+    public static boolean repairAfter(String prefix, String detail) {
+        ThreadLocal<int[]> holder = DEPTH;
+        if (holder == null) return false;
+        try {
+            Object value = holder.get();
+            if (!(value instanceof int[] depth) || depth.length == 0 || depth[0] >= 0) return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
+        return repairAfter(prefix == null ? detail : (detail == null ? prefix : prefix + detail));
+    }
+
+    /**
      * {@link #repair()}, with the code that ran on this thread just before named in the warning ({@code "Artifice (preInit)"}): the code that
      * caught a {@code StackOverflowError} inside a log call, or that swallowed one, is the one to report. Null names nothing.
      */

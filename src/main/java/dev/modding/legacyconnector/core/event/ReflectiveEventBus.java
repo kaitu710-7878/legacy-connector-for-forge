@@ -190,12 +190,25 @@ public final class ReflectiveEventBus {
         private AbsentType() {}
     }
 
+    private static final Listener[] NO_LISTENERS = new Listener[0];
+
+    private static final class DispatchPlan {
+        final Listener[] targets;
+        volatile boolean markedPosted;
+        volatile HudHook cachedHud;
+        volatile boolean hudCovered;
+
+        DispatchPlan(List<Listener> list) {
+            this.targets = list.isEmpty() ? NO_LISTENERS : list.toArray(NO_LISTENERS);
+        }
+    }
+
     private final String name;
     private final Adapter adapter;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final java.util.Set<Method> staticHandlers = new java.util.HashSet<>();
     private final Map<Object, List<Listener>> byOwner = new IdentityHashMap<>();
-    private final Map<Class<?>, List<Listener>> dispatchCache = new ConcurrentHashMap<>();
+    private final Map<Class<?>, DispatchPlan> dispatchCache = new ConcurrentHashMap<>();
     /** Event classes that have at least one listener (including via superclass); lets bridges skip work. */
     private final Map<Class<?>, Boolean> interest = new ConcurrentHashMap<>();
 
@@ -513,13 +526,27 @@ public final class ReflectiveEventBus {
     /** @return true if the event was canceled */
     public boolean post(Object event) {
         Class<?> eventClass = event.getClass();
-        if (!POSTED.contains(eventClass)) POSTED.add(eventClass);
-        List<Listener> targets = targets(eventClass);
+        DispatchPlan plan = plan(eventClass);
+        if (!plan.markedPosted) {
+            POSTED.add(eventClass);
+            plan.markedPosted = true;
+        }
+        Listener[] targets = plan.targets;
+        if (targets.length == 0) return adapter.isCanceled(event);
         HudHook hud = hudHook;
-        boolean hudEvent = hud != null && hud.covers(eventClass);
-        // indexed: posted for every entity every tick and for HUD elements every frame (no iterator, no lambda per post)
-        for (int i = 0, count = targets.size(); i < count; i++) {
-            Listener l = targets.get(i);
+        boolean hudEvent = false;
+        if (hud != null) {
+            if (plan.cachedHud == hud) {
+                hudEvent = plan.hudCovered;
+            } else {
+                hudEvent = hud.covers(eventClass);
+                plan.hudCovered = hudEvent;
+                plan.cachedHud = hud;
+            }
+        }
+        // indexed: posted for every entity every tick and for HUD elements every frame (no iterator, no lambda, no String concat per post)
+        for (int i = 0, count = targets.length; i < count; i++) {
+            Listener l = targets[i];
             boolean canceledBefore = adapter.isCanceled(event);
             if (!l.receiveCanceled && canceledBefore) continue;
             if (l.generic != null && event instanceof GenericEventType g && g.mcc$genericType() != l.generic) continue;
@@ -553,7 +580,7 @@ public final class ReflectiveEventBus {
                     }
                 }
             } catch (Throwable t) {
-                dev.modding.legacyconnector.core.SafeLog.repairAfter("legacy event handler " + l.name);
+                dev.modding.legacyconnector.core.SafeLog.repairAfter("legacy event handler ", l.name);
                 // A handler that fails every tick would flood the log (and the disk) in seconds: say so a few times.
                 dev.modding.legacyconnector.core.degraded.Ledgers.swallowed("legacy event handler " + l.name + " for " + eventClass.getSimpleName(), l.owner, t);
                 int n = FAILURES.computeIfAbsent(l.name, k -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
@@ -573,7 +600,7 @@ public final class ReflectiveEventBus {
                 if (t instanceof Error err && !(t instanceof LinkageError)
                         && !(t instanceof org.spongepowered.asm.mixin.transformer.throwables.IllegalClassLoadError)) throw err;
             } finally {
-                dev.modding.legacyconnector.core.SafeLog.repairAfter("legacy event handler " + l.name);
+                dev.modding.legacyconnector.core.SafeLog.repairAfter("legacy event handler ", l.name);
                 try {
                     if (hudToken != null) hud.exit(hudToken);
                 } finally {
@@ -592,7 +619,7 @@ public final class ReflectiveEventBus {
     /** The listeners an event of {@code eventType} reaches, in dispatch order. */
     public List<ListenerView> listenersFor(Class<?> eventType) {
         List<ListenerView> out = new ArrayList<>();
-        for (Listener l : dispatchCache.computeIfAbsent(eventType, this::collect)) {
+        for (Listener l : plan(eventType).targets) {
             out.add(new ListenerView(l.name, l.priority, l.owner, event -> {
                 try {
                     l.handle.invoke(event);
@@ -627,14 +654,14 @@ public final class ReflectiveEventBus {
     public boolean hasListeners(Class<?> eventType) {
         Boolean known = interest.get(eventType);
         if (known != null) return known;
-        return interest.computeIfAbsent(eventType, t -> !collect(t).isEmpty());
+        return interest.computeIfAbsent(eventType, t -> plan(t).targets.length > 0);
     }
 
-    /** The listeners of an event class in dispatch order: a plain read once cached (computeIfAbsent with this::collect allocates). */
-    private List<Listener> targets(Class<?> eventType) {
-        List<Listener> known = dispatchCache.get(eventType);
+    /** The dispatch plan of an event class: a plain read once cached (computeIfAbsent allocates only on first sight). */
+    private DispatchPlan plan(Class<?> eventType) {
+        DispatchPlan known = dispatchCache.get(eventType);
         if (known != null) return known;
-        return dispatchCache.computeIfAbsent(eventType, this::collect);
+        return dispatchCache.computeIfAbsent(eventType, t -> new DispatchPlan(collect(t)));
     }
 
     private List<Listener> collect(Class<?> eventType) {

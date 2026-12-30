@@ -10,4 +10,11 @@ public interface LegacySlot {
     Object legacyconnector$slot1710();
 
     void legacyconnector$setSlot1710(Object value);
+
+    default Object legacyconnector$slot1122() {
+        return null;
+    }
+
+    default void legacyconnector$setSlot1122(Object value) {
+    }
 }

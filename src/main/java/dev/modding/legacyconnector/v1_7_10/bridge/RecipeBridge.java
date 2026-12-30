@@ -80,8 +80,6 @@ public final class RecipeBridge {
     public static boolean isBridged(ResourceLocation id) {
         return bridgedIds.contains(id);
     }
-    /** The JSON generated for each id in the last pack, to tell a recipe a data pack or KubeJS changed from the translation. */
-    private static volatile Map<ResourceLocation, JsonObject> jsonOf = Map.of();
     /** {@link #state()} as the last generation saw it. */
     private static long generatedState;
 
@@ -325,7 +323,6 @@ public final class RecipeBridge {
         generatedState = state();
         Set<Object> crafting = liveCrafting();
         Map<Object, ResourceLocation> ids = new IdentityHashMap<>();
-        Map<ResourceLocation, JsonObject> jsons = new java.util.HashMap<>();
         Map<String, Integer> used = new java.util.HashMap<>();
         int removed = 0;
         for (Spec spec : RECIPES) {
@@ -360,7 +357,6 @@ public final class RecipeBridge {
                 if (spec instanceof Smelting) keepModernSmelt(out, json);
                 ResourceLocation id = new ResourceLocation(ns, path);
                 ids.put(source, id);
-                jsons.put(id, json);
             } catch (RuntimeException e) {
                 dev.modding.legacyconnector.core.degraded.Ledgers.swallowed("1.7.10 recipe conversion", null, e);
                 LOG.warn("Could not translate legacy recipe {}: {}", spec, e.toString());
@@ -369,7 +365,6 @@ public final class RecipeBridge {
         }
         idOf = ids;
         bridgedIds = Set.copyOf(ids.values());
-        jsonOf = jsons;
         if (removed > 0) LOG.info("Left out {} legacy recipe(s) removed from the legacy registries (scripts or mods)", removed);
         generateTags(out);
     }
@@ -429,6 +424,18 @@ public final class RecipeBridge {
 
     public static boolean changedSinceGenerate() {
         return !RECIPES.isEmpty() && state() != generatedState;
+    }
+
+    /**
+     * Re-baselines {@link #generatedState} after client-only recipe-viewer initialization ({@code NEI*Config.loadConfig()}),
+     * which may hide recipes from {@code CraftingManager} for NEI on the client without representing a server script reload.
+     */
+    public static synchronized void acknowledgeClientViewerChanges() {
+        generatedState = state();
+    }
+
+    public static synchronized long currentState() {
+        return state();
     }
 
     /** What now stands for a legacy recipe a data pack or KubeJS changed: {@code recipe} is null when it was removed. */

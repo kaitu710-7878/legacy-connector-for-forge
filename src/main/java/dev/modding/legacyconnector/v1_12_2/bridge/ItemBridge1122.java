@@ -45,6 +45,13 @@ public final class ItemBridge1122 {
     private static int nameSampleCount;
     private static int nameSampleBytes;
 
+    /** Releases retained creative-stack name samples once the post-bake diagnostic scan has consumed them. */
+    public static synchronized void clearNameSamples() {
+        NAME_SAMPLES.clear();
+        nameSampleCount = 0;
+        nameSampleBytes = 0;
+    }
+
     /** One actual creative stack for this precise modern variant, or null when no safe sample was retained. */
     public static synchronized net.minecraft.world.item.ItemStack nameSample(Item item, int meta, net.minecraft.world.item.Item modern) {
         Map<Integer, NameSample> byMeta = NAME_SAMPLES.get(item);
@@ -124,9 +131,14 @@ public final class ItemBridge1122 {
 
     /** The modern item of a legacy item and metadata (the base variant when that subtype was never listed). */
     /** Whether this metadata is one of the item's registered subtypes. */
-    public static synchronized boolean hasVariant(Item item, int meta) {
-        Map<Integer, net.minecraft.world.item.Item> v = VARIANTS.get(item);
-        return v != null && v.containsKey(meta);
+    public static boolean hasVariant(Item item, int meta) {
+        if (item == null) return false;
+        Map<Integer, net.minecraft.world.item.Item> fast = item.mcc$variants;
+        if (fast != null) return fast.containsKey(meta);
+        synchronized (ItemBridge1122.class) {
+            Map<Integer, net.minecraft.world.item.Item> v = VARIANTS.get(item);
+            return v != null && v.containsKey(meta);
+        }
     }
 
     /** The modern items of an item, by subtype (metadata). */
@@ -147,11 +159,23 @@ public final class ItemBridge1122 {
         return out;
     }
 
-    public static synchronized net.minecraft.world.item.Item modern(Item item, int meta) {
-        Map<Integer, net.minecraft.world.item.Item> v = VARIANTS.get(item);
-        if (v == null) return item.mcc$vanillaModern == null ? null : Vanilla1122.modernVariant(item, meta);
-        net.minecraft.world.item.Item i = v.get(meta);
-        return i != null ? i : v.values().iterator().next();
+    public static net.minecraft.world.item.Item modern(Item item, int meta) {
+        if (item == null) return null;
+        Map<Integer, net.minecraft.world.item.Item> fast = item.mcc$variants;
+        if (fast != null) {
+            net.minecraft.world.item.Item i = fast.get(meta);
+            return i != null ? i : (net.minecraft.world.item.Item) item.mcc$modern;
+        }
+        synchronized (ItemBridge1122.class) {
+            Map<Integer, net.minecraft.world.item.Item> v = VARIANTS.get(item);
+            if (v == null) return item.mcc$vanillaModern == null ? null : Vanilla1122.modernVariant(item, meta);
+            net.minecraft.world.item.Item i = v.get(meta);
+            return i != null ? i : v.values().iterator().next();
+        }
+    }
+
+    private static void publishVariants(Item item, Map<Integer, net.minecraft.world.item.Item> v) {
+        item.mcc$variants = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(v));
     }
 
     /** Every distinct modern item a 1.12.2 item split into (e.g. golden_apple -> golden_apple + enchanted_golden_apple). */
@@ -225,6 +249,8 @@ public final class ItemBridge1122 {
         VARIANTS.put(replacement, v); // the original's entry stays: stacks of the original object convert to the same modern items
         for (int i = 0; i < MOD_ITEMS.size(); i++) if (MOD_ITEMS.get(i) == original) MOD_ITEMS.set(i, replacement);
         replacement.mcc$modern = original.mcc$modern;
+        publishVariants(original, v);
+        publishVariants(replacement, v);
         var map = legacyconnector.v1_12_2.net.minecraftforge.registries.GameData.getBlockItemMap();
         if (original instanceof ItemBlock ob && ob.getBlock() != null) {
             if (BLOCK_ITEMS.get(ob.getBlock()) == original) BLOCK_ITEMS.remove(ob.getBlock());
@@ -300,6 +326,7 @@ public final class ItemBridge1122 {
             net.minecraft.world.item.Item.BY_BLOCK.put(block, modern);
             item.mcc$modern = modern;
             VARIANTS.put(item, v);
+            publishVariants(item, v);
             MOD_ITEMS.add(item);
             Dispensers1122.onItemRegistered(item);
             return;
@@ -311,6 +338,7 @@ public final class ItemBridge1122 {
         }
         item.mcc$modern = variants.values().iterator().next();
         VARIANTS.put(item, variants);
+        publishVariants(item, variants);
         MOD_ITEMS.add(item);
         Dispensers1122.onItemRegistered(item);
         // a plain item of later vanilla (a mod's own copper ingot) stands for the vanilla item in stack conversions
@@ -382,6 +410,7 @@ public final class ItemBridge1122 {
             if (variants == null || item.getRegistryName() == null) continue;
             ResourceLocation base = BlockBridge1122.modernId(item.getRegistryName());
             var listed = metas(item);
+            boolean itemAdded = false;
             for (int meta : listed) {
                 if (variants.containsKey(meta)) continue;
                 net.minecraft.world.item.Item modern;
@@ -398,7 +427,9 @@ public final class ItemBridge1122 {
                 }
                 variants.put(meta, registerVariant(id, modern));
                 added++;
+                itemAdded = true;
             }
+            if (itemAdded) publishVariants(item, variants);
         }
         DEFERRED_ENUMERATION.clear();
         if (added > 0) LOG.info("{} item subtype(s) that depend on mod registries registered after them", added);

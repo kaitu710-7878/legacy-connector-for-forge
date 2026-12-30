@@ -463,6 +463,7 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
                 try (Stream<Path> files = Files.list(dir)) {
                     for (Path p0 : files.filter(LegacyModLocator::isModArchive)
                             .sorted(Comparator.comparing(f -> f.getFileName().toString().toLowerCase(Locale.ROOT))).toList()) {
+                        TranslationPool.heartbeat();
                         Path p = p0;
                         Path norm = p.toAbsolutePath().normalize();
                         if (locatedPaths.contains(norm) || !seenNames.add(p.getFileName().toString().toLowerCase(Locale.ROOT))) continue;
@@ -596,12 +597,14 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             LIBRARY_SKIPS.clear();
             List<LegacyJar> libraryUsers = legacy.stream()
                     .filter(j -> skipReason(j) == null && LibraryBridges.replacing(j, bridges) == null && LibraryBridges.obsoleteReason(j) == null).toList();
+            TranslationPool.heartbeat();
             BundledLibraries.Result libraries = BundledLibraries.provide(
                     libPath -> addDiscovered(libPath, discovered, submittedPaths), cacheDir, libraryUsers, modDirs, LOADER_DIGEST, libraryKeep);
+            TranslationPool.heartbeat();
             LIBRARY_SKIPS.putAll(libraries.unsupported());
             activeLibraryRelocations = libraries.relocatedPackages();
             libraryNotes = libraries.notes();
-            liteNotes = liteLoaderNotes(modDirs);
+            liteNotes = liteLoaderNotes(modDirs, locatedPaths, legacy);
             LegacyVersion.setBridgedRoots(bridges.stream().map(LibraryBridges.Bridge::apiRoot).toList());
 
             List<String> present = new ArrayList<>();
@@ -799,7 +802,9 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
                 keep.add(cacheDir.resolve(dev.modding.legacyconnector.loader.transform.LegacyCoreModTransformers.apiJarName(api)));
             }
 
+            TranslationPool.heartbeat();
             var crossVersion = crossVersionPackages(loading, legacy, modDirs);
+            TranslationPool.heartbeat();
             if (!crossVersion.modernClashes().isEmpty()) {
                 Set<String> pkgs = crossVersion.modernClashes();
                 LOG.info("Legacy Connector: {} packages that legacy jars share with modern mods are relocated in the legacy jars: {}",
@@ -815,12 +820,14 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             }
             Map<LegacyVersion, Set<String>> bundledElsewhere = classesOfOtherVersions(legacy);
             transformer.bundledByOtherVersions(bundledElsewhere);
+            TranslationPool.heartbeat();
 
             boolean bridgeVersions = !"false".equalsIgnoreCase(LoaderFlags.CROSS_VERSION.get());
             var fit = bridgeVersions
                     ? dev.modding.legacyconnector.loader.transform.CrossVersionFit.compute(
                             legacy.stream().filter(j -> j.version != null && skipReason(j) == null).toList(), cacheDir, crossFills)
                     : dev.modding.legacyconnector.loader.transform.CrossVersionFit.Result.NONE;
+            TranslationPool.heartbeat();
             LoaderFlags.CROSS_VERSION_MODS.set(String.join(",", fit.fit()));
             if (!fit.fit().isEmpty()) LOG.info("Legacy Connector: mods of other legacy versions that count as loaded (their API links): {}", fit.fit());
             for (String note : fit.notes()) LOG.info("Legacy Connector: {}", note);
@@ -836,6 +843,7 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
                     LOG.warn("Legacy Connector: could not look for native mods calling hosted legacy classes: {}", e.toString());
                 }
             }
+            TranslationPool.heartbeat();
             var modernLibs = modernRequiredLibraries(loading, legacy, modDirs);
             transformer.modernLibraries(modernLibs);
             MixinOnlyJars.adopt(legacy, modDirs);
@@ -1135,6 +1143,7 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
 
             for (var e : demand.entrySet()) {
                 if (e.getValue().isEmpty()) continue;
+                TranslationPool.heartbeat();
                 Path synthJar = buildSynthJar(cacheDir, e.getKey(), index, e.getValue());
                 keep.add(synthJar);
                 addDiscovered(synthJar, discovered, submittedPaths);
@@ -1147,7 +1156,9 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             if (runtimeJar != null) addDiscovered(runtimeJar, discovered, submittedPaths);
             List<Path> splitInputs = new ArrayList<>(translated);
             splitInputs.addAll(libraries.extended());
+            TranslationPool.heartbeat();
             SplitPackageResolver.Outcome split = SplitPackageResolver.resolve(splitInputs, cacheDir, ownerKeeping, Set.copyOf(proofScratch.values()));
+            TranslationPool.heartbeat();
             if (captureThaumcraftFix && reusedProofOwner != null && coremods.get(LegacyVersion.V1_12_2) == null) {
                 dev.modding.legacyconnector.loader.transform.compat.ThaumcraftFixCoreEvidence.bindNotification(reusedProofOwner);
                 LoaderFlags.COREMOD_TRANSFORM_EVIDENCE.set(coremodEvidence.toAbsolutePath().normalize().toString());
@@ -1231,8 +1242,49 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
         });
     }
 
+    private static final Map<Path, List<String>> LEGACY_CLASS_ENTRIES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Path, Set<String>> MODERN_TOML_IDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static List<String> legacyClassEntries(Path jarPath) {
+        return LEGACY_CLASS_ENTRIES.computeIfAbsent(jarPath.toAbsolutePath().normalize(), p -> {
+            List<String> names = new ArrayList<>();
+            try (ZipFile zip = new ZipFile(p.toFile())) {
+                var en = zip.entries();
+                while (en.hasMoreElements()) {
+                    String n = en.nextElement().getName();
+                    if (n.endsWith(".class") && !n.startsWith("META-INF/") && n.indexOf('/') > 0) {
+                        names.add(n.substring(0, n.length() - ".class".length()));
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("Legacy Connector: could not list {}", p.getFileName(), e);
+            }
+            return List.copyOf(names);
+        });
+    }
+
+    private static Set<String> modernTomlIds(Path jarPath) {
+        return MODERN_TOML_IDS.computeIfAbsent(jarPath.toAbsolutePath().normalize(), p -> {
+            try (ZipFile zip = new ZipFile(p.toFile())) {
+                var e = zip.getEntry("META-INF/mods.toml");
+                if (e == null) e = zip.getEntry("META-INF/neoforge.mods.toml");
+                if (e == null) return Set.of();
+                try (InputStream in = zip.getInputStream(e)) {
+                    String toml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                    return Set.copyOf(ModsToml.allModIds(toml));
+                }
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("Legacy Connector: could not read the mod ids of {}", p, e);
+                return Set.of();
+            }
+        });
+    }
+
     private static void releaseLoaderData(Path modsDir) {
         try {
+            LEGACY_CLASS_ENTRIES.clear();
+            MODERN_TOML_IDS.clear();
+            PREFETCHED.clear();
             if ("false".equalsIgnoreCase(LibraryBridges.readConfig(modsDir).getProperty("perf.releaseLoaderData", "true").trim())) return;
             dev.modding.legacyconnector.loader.synth.SynthCaches.release();
             dev.modding.legacyconnector.loader.mapping.McpMappings.releaseCaches();
@@ -1297,18 +1349,11 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             if (!Files.isDirectory(dir)) continue;
             try (Stream<Path> files = Files.list(dir)) {
                 for (Path p : files.filter(f -> f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")).toList()) {
+                    TranslationPool.heartbeat();
                     if (p.getFileName().toString().toLowerCase(Locale.ROOT).startsWith("legacyconnector") || legacyPaths.contains(p.toAbsolutePath().normalize())) continue;
-                    try (ZipFile zip = new ZipFile(p.toFile())) {
-                        var e = zip.getEntry("META-INF/mods.toml");
-                        if (e == null) e = zip.getEntry("META-INF/neoforge.mods.toml");
-                        if (e == null) continue;
-                        String toml = new String(zip.getInputStream(e).readAllBytes(), StandardCharsets.UTF_8);
-                        Set<String> ids = new HashSet<>(ModsToml.allModIds(toml));
-                        if (ids.contains(dev.modding.legacyconnector.loader.meta.ModMetadataGenerator.RUNTIME_MOD_ID)) continue;
-                        mentioned.addAll(ids);
-                    } catch (IOException | RuntimeException e) {
-                        LOG.debug("Legacy Connector: could not read the mod ids of {}", p, e);
-                    }
+                    Set<String> ids = modernTomlIds(p);
+                    if (ids.isEmpty() || ids.contains(dev.modding.legacyconnector.loader.meta.ModMetadataGenerator.RUNTIME_MOD_ID)) continue;
+                    mentioned.addAll(ids);
                 }
             } catch (IOException e) {
                 LOG.debug("Legacy Connector: could not list {}", dir, e);
@@ -1345,15 +1390,14 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             if (!Files.isDirectory(dir)) continue;
             try (Stream<Path> files = Files.list(dir)) {
                 for (Path p : files.filter(f -> f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")).sorted().toList()) {
+                    TranslationPool.heartbeat();
                     if (p.getFileName().toString().toLowerCase(Locale.ROOT).startsWith("legacyconnector") || legacyPaths.contains(p.toAbsolutePath().normalize())) continue;
+                    Set<String> declared = modernTomlIds(p);
+                    if (declared.isEmpty()) continue;
+                    Set<String> ids = new HashSet<>();
+                    for (String id : declared) if (required.contains(id.toLowerCase(Locale.ROOT))) ids.add(id.toLowerCase(Locale.ROOT));
+                    if (ids.isEmpty()) continue;
                     try (ZipFile zip = new ZipFile(p.toFile())) {
-                        var e = zip.getEntry("META-INF/mods.toml");
-                        if (e == null) e = zip.getEntry("META-INF/neoforge.mods.toml");
-                        if (e == null) continue;
-                        String toml = new String(zip.getInputStream(e).readAllBytes(), StandardCharsets.UTF_8);
-                        Set<String> ids = new HashSet<>();
-                        for (String id : ModsToml.allModIds(toml)) if (required.contains(id.toLowerCase(Locale.ROOT))) ids.add(id.toLowerCase(Locale.ROOT));
-                        if (ids.isEmpty()) continue;
                         Set<String> packages = new HashSet<>();
                         var en = zip.entries();
                         while (en.hasMoreElements()) {
@@ -1381,18 +1425,11 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             legacyPaths.add(j.existing().toAbsolutePath().normalize());
         }
         for (LegacyJar jar : jars) {
-            try (ZipFile zip = new ZipFile(jar.existing().toFile())) {
-                var en = zip.entries();
-                while (en.hasMoreElements()) {
-                    String n = en.nextElement().getName();
-                    if (!n.endsWith(".class") || n.startsWith("META-INF/") || n.lastIndexOf('/') <= 0) continue;
-                    String name = n.substring(0, n.length() - ".class".length());
-                    if (LegacyVersion.isRelocatedRoot(name)) continue;
-                    if (dev.modding.legacyconnector.loader.transform.LegacyJarTransformer.isProvidedLibrary(name)) continue;
-                    out.add(jar.version, name);
-                }
-            } catch (IOException | RuntimeException e) {
-                LOG.debug("Legacy Connector: could not list {}", jar.fileName(), e);
+            TranslationPool.heartbeat();
+            for (String name : legacyClassEntries(jar.existing())) {
+                if (LegacyVersion.isRelocatedRoot(name)) continue;
+                if (dev.modding.legacyconnector.loader.transform.LegacyJarTransformer.isProvidedLibrary(name)) continue;
+                out.add(jar.version, name);
             }
         }
         Set<String> modern = new HashSet<>();
@@ -1405,16 +1442,8 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
         Map<LegacyVersion, Set<String>> own = new EnumMap<>(LegacyVersion.class);
         for (LegacyJar jar : legacy) {
             if (jar.version == null || skipReason(jar) != null) continue;
-            Set<String> names = own.computeIfAbsent(jar.version, v -> new HashSet<>());
-            try (ZipFile zip = new ZipFile(jar.existing().toFile())) {
-                var en = zip.entries();
-                while (en.hasMoreElements()) {
-                    String n = en.nextElement().getName();
-                    if (n.endsWith(".class") && n.indexOf('/') > 0) names.add(n.substring(0, n.length() - ".class".length()));
-                }
-            } catch (IOException | RuntimeException e) {
-                LOG.debug("Legacy Connector: could not list {}", jar.fileName(), e);
-            }
+            TranslationPool.heartbeat();
+            own.computeIfAbsent(jar.version, v -> new HashSet<>()).addAll(legacyClassEntries(jar.existing()));
         }
         Map<LegacyVersion, Set<String>> out = new EnumMap<>(LegacyVersion.class);
         if (own.size() < 2) return out;
@@ -1633,7 +1662,12 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
         return lowerCaseName.endsWith(".jar") || lowerCaseName.endsWith(".zip");
     }
 
-    private static List<String> liteLoaderNotes(List<Path> dirs) {
+    private static List<String> liteLoaderNotes(List<Path> dirs, Set<Path> alreadyLocated, List<LegacyJar> legacyJars) {
+        Set<Path> known = new HashSet<>(alreadyLocated);
+        for (LegacyJar j : legacyJars) {
+            if (j.path != null) known.add(j.path.toAbsolutePath().normalize());
+            known.add(j.existing().toAbsolutePath().normalize());
+        }
         List<String> notes = new ArrayList<>();
         for (Path dir : dirs) {
             if (!Files.isDirectory(dir)) continue;
@@ -1647,6 +1681,8 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
             }
             try (Stream<Path> files = Files.list(dir)) {
                 files.filter(f -> isModArchive(f.getFileName().toString().toLowerCase(Locale.ROOT))).sorted().forEach(f -> {
+                    TranslationPool.heartbeat();
+                    if (known.contains(f.toAbsolutePath().normalize())) return;
                     if (isPatchedGameJar(f)) {
                         LOG.warn("Legacy Connector: {} is a patched-game jar mod (it replaces Minecraft's own classes), not a Forge mod; it is ignored", f.getFileName());
                         notes.add(f.getFileName() + ": not supported: patched-game jar mod. It is installed by copying files over minecraft.jar and replaces Minecraft's own classes"
@@ -1662,7 +1698,9 @@ public final class LegacyModLocator extends AbstractJarFileDependencyLocator {
 
     static boolean isPatchedGameJar(Path file) {
         try (ZipFile zip = new ZipFile(file.toFile())) {
-            if (zip.getEntry("mcmod.info") != null || zip.getEntry("litemod.json") != null) return false;
+            if (zip.getEntry("mcmod.info") != null || zip.getEntry("litemod.json") != null
+                    || zip.getEntry("META-INF/mods.toml") != null || zip.getEntry("META-INF/neoforge.mods.toml") != null
+                    || zip.getEntry("fabric.mod.json") != null || zip.getEntry("quilt.mod.json") != null) return false;
             int rootShort = 0, minecraftDirs = 0;
             boolean modClass = false;
             for (var en = zip.entries(); en.hasMoreElements(); ) {

@@ -444,10 +444,13 @@ public final class NeiBridge {
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         int n = 0;
         for (var file : ModList.get().getModFiles()) {
+            String fileName = file.getFile().getFileName();
+            if ("minecraft".equals(fileName) || fileName.startsWith("forge-")) continue;
             for (var data : file.getFile().getScanResult().getClasses()) {
                 String name = data.clazz().getClassName();
+                if (!name.endsWith("Config")) continue;
                 String simple = name.substring(name.lastIndexOf('.') + 1);
-                if (!simple.startsWith("NEI") || !simple.endsWith("Config")) continue;
+                if (!simple.startsWith("NEI")) continue;
                 try {
                     Class<?> cls = Class.forName(name, true, loader);
                     if (legacyconnector.v1_12_2.codechicken.nei.api.IConfigureNEI.class.isAssignableFrom(cls)) {
@@ -475,6 +478,9 @@ public final class NeiBridge {
         dev.modding.legacyconnector.compat.mods.appliedenergistics.AppliedEnergisticsNei.register();
         LegacyCraftingManagers.register();
         discoverUnregistered(loader);
+        // Client-only NEI configs sometimes prune hidden entries from CraftingManager on login; do not trigger a server datapack reload 10s later.
+        dev.modding.legacyconnector.v1_7_10.bridge.RecipeBridge.acknowledgeClientViewerChanges();
+        dev.modding.legacyconnector.v1_12_2.bridge.RecipeBridge1122.acknowledgeClientViewerChanges();
         LOG.info("Ran {} NEI plugin(s): {} recipe handler(s), {} hidden item(s)", n, CRAFTING.size(), HIDDEN.size());
     }
 
@@ -648,7 +654,25 @@ public final class NeiBridge {
         LISTING_SCOPES.add(scope);
     }
 
+    private static final Map<String, List<Recipe>> CACHED_RECIPES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long cachedRecipesState = Long.MIN_VALUE;
+
+    private static long currentRecipeState() {
+        return dev.modding.legacyconnector.v1_7_10.bridge.RecipeBridge.currentState() * 31L
+                + dev.modding.legacyconnector.v1_12_2.bridge.RecipeBridge1122.currentState();
+    }
+
     public static List<Recipe> recipes(TemplateRecipeHandler handler) {
+        long state = currentRecipeState();
+        if (state != cachedRecipesState) {
+            CACHED_RECIPES.clear();
+            LOOKUPS.clear();
+            FLUID_LOOKUPS.clear();
+            cachedRecipesState = state;
+        }
+        String cacheKey = keyName(handler);
+        List<Recipe> cached = CACHED_RECIPES.get(cacheKey);
+        if (cached != null) return cached;
         List<AutoCloseable> open = new ArrayList<>();
         for (var scope : LISTING_SCOPES) {
             try {
@@ -659,8 +683,11 @@ public final class NeiBridge {
             }
         }
         try {
-            return listRecipes(handler);
+            List<Recipe> listed = List.copyOf(listRecipes(handler));
+            CACHED_RECIPES.put(cacheKey, listed);
+            return listed;
         } finally {
+            RAW_LOOKUPS.clear();
             for (int i = open.size() - 1; i >= 0; i--) {
                 try {
                     open.get(i).close();
@@ -1017,9 +1044,23 @@ public final class NeiBridge {
     private static final java.util.Set<String> GENERIC_STATION_WORDS = java.util.Set.of("crafting", "craft", "crafter", "smelting", "recipes");
     /** Legacy stacks of each namespace that may be a handler's machine (blocks first), built once from NEI's item list. */
     private static Map<String, List<Candidate>> candidates;
+    private static final Map<String, Presentation> PRESENTATIONS = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** {@code words}: of the shown name (scored); {@code idWords}: of the registry path (they only identify a set's own table). */
-    private record Candidate(net.minecraft.world.item.ItemStack stack, java.util.Set<String> words, java.util.Set<String> idWords, boolean block) {}
+    /** {@code words}: of the shown name (scored); {@code idWords}: of the registry path; {@code machineBonus}: precomputed machine-word score. */
+    private record Candidate(net.minecraft.world.item.ItemStack stack, java.util.Set<String> words, String[] wordArr,
+                             java.util.Set<String> idWords, String[] idWordArr, boolean block, int machineBonus) {
+        static Candidate of(net.minecraft.world.item.ItemStack stack, java.util.Set<String> words, java.util.Set<String> idWords, boolean block) {
+            String[] wArr = words.toArray(new String[0]);
+            String[] idArr = idWords == words ? wArr : idWords.toArray(new String[0]);
+            int bonus = block ? 1 : 0;
+            for (String w : wArr) {
+                for (String m : MACHINE_WORDS) {
+                    if (contains(w, m)) bonus += 3;
+                }
+            }
+            return new Candidate(stack, words, wArr, idWords, idArr, block, bonus);
+        }
+    }
 
     /**
      * The mod, title and machines of a handler. Machines: what the mod registered as the handler's catalysts (NEI's
@@ -1029,6 +1070,9 @@ public final class NeiBridge {
      */
     public static synchronized Presentation present(TemplateRecipeHandler handler, List<Recipe> recipes) {
         if (handler instanceof Owned o && o.mcc$stations() != null) return presentTables(handler, o.mcc$stations());
+        String cacheKey = keyName(handler) + "|" + CATALYSTS.getOrDefault(handlerId(handler), List.of()).size() + "|" + recipes.size();
+        Presentation cached = PRESENTATIONS.get(cacheKey);
+        if (cached != null) return copyPresentation(cached);
         String title = title(handler);
         Class<?> ownerType = keyClass(handler);
         String owner = ownerNamespace(ownerType);
@@ -1073,7 +1117,16 @@ public final class NeiBridge {
         }
         if (namespace == null) namespace = owner;
         if (namespace == null) namespace = resultNamespace != null && !resultNamespace.equals("minecraft") ? resultNamespace : "legacyconnector";
-        return new Presentation(namespace, title, catalysts);
+        Presentation built = new Presentation(namespace, title, catalysts);
+        PRESENTATIONS.put(cacheKey, built);
+        return copyPresentation(built);
+    }
+
+    private static Presentation copyPresentation(Presentation p) {
+        if (p.catalysts().isEmpty()) return p;
+        List<net.minecraft.world.item.ItemStack> copies = new ArrayList<>(p.catalysts().size());
+        for (var st : p.catalysts()) copies.add(st.copyWithCount(1));
+        return new Presentation(p.namespace(), p.title(), copies, p.listed());
     }
 
     /**
@@ -1281,22 +1334,30 @@ public final class NeiBridge {
     private static net.minecraft.world.item.ItemStack bestMatch(java.util.Collection<String> namespaces, String title, String className,
                                                                 java.util.Set<String> required) {
         if (namespaces.isEmpty()) return null;
-        java.util.Set<String> titleWords = new java.util.HashSet<>(words(title, true));
-        java.util.Set<String> classWords = new java.util.HashSet<>(words(className, true));
-        if (titleWords.isEmpty() && classWords.isEmpty()) return null;
-        String gluedTitle = String.join("", words(title, true));
+        List<String> orderedTitle = words(title, true);
+        java.util.Set<String> titleWords = new java.util.HashSet<>(orderedTitle);
+        java.util.Set<String> classOnlyWords = new java.util.HashSet<>();
+        for (String cw : words(className, true)) {
+            if (!titleWords.contains(cw)) classOnlyWords.add(cw);
+        }
+        if (titleWords.isEmpty() && classOnlyWords.isEmpty()) return null;
+        String[] titleArr = titleWords.toArray(new String[0]);
+        String[] classArr = classOnlyWords.toArray(new String[0]);
+        String[] reqArr = required.isEmpty() ? null : required.toArray(new String[0]);
+        String gluedTitle = String.join("", orderedTitle);
+        boolean checkGlued = gluedTitle.length() >= 6;
         Map<String, List<Candidate>> all = candidates();
         for (String ns : namespaces) {
             Candidate best = null;
             int bestScore = 0;
             for (Candidate c : all.getOrDefault(ns, List.of())) {
-                if (!required.isEmpty() && required.stream().noneMatch(r -> c.words().stream().anyMatch(w -> contains(w, r)) || c.idWords().stream().anyMatch(w -> contains(w, r)))) continue;
+                if (reqArr != null && !matchesAnyRequired(c, reqArr)) continue;
                 int score = 0, shared = 0;
-                for (String w : c.words()) {
+                for (String w : c.wordArr()) {
                     // a registry path without separators ("nearharadcraftingtable") holds several of the title's words
                     int inTitle = 0, inClass = 0;
-                    for (String t : titleWords) if (contains(w, t)) inTitle++;
-                    for (String t : classWords) if (!titleWords.contains(t) && contains(w, t)) inClass++;
+                    for (String t : titleArr) if (contains(w, t)) inTitle++;
+                    for (String t : classArr) if (contains(w, t)) inClass++;
                     if (inTitle + inClass > 0) {
                         score += 10 * inTitle + 4 * inClass;
                         shared += inTitle + inClass;
@@ -1306,9 +1367,8 @@ public final class NeiBridge {
                 }
                 if (shared == 0) continue;
                 // the title's words in order, glued, start a candidate's id word ("highelvencrafting": "highelvencraftingtable"): its exact table
-                if (c.words().equals(titleWords) || gluedTitle.length() >= 6 && c.idWords().stream().anyMatch(w -> w.startsWith(gluedTitle))) score += 100;
-                if (c.block()) score += 1;
-                for (String w : c.words()) for (String m : MACHINE_WORDS) if (contains(w, m)) score += 3;
+                if (c.words().equals(titleWords) || (checkGlued && startsWithAny(c.idWordArr(), gluedTitle))) score += 100;
+                score += c.machineBonus();
                 if (score > bestScore) {
                     bestScore = score;
                     best = c;
@@ -1317,6 +1377,19 @@ public final class NeiBridge {
             if (best != null) return best.stack().copyWithCount(1);
         }
         return null;
+    }
+
+    private static boolean matchesAnyRequired(Candidate c, String[] reqArr) {
+        for (String r : reqArr) {
+            for (String w : c.wordArr()) if (contains(w, r)) return true;
+            for (String w : c.idWordArr()) if (contains(w, r)) return true;
+        }
+        return false;
+    }
+
+    private static boolean startsWithAny(String[] words, String prefix) {
+        for (String w : words) if (w.startsWith(prefix)) return true;
+        return false;
     }
 
     /**
@@ -1404,7 +1477,7 @@ public final class NeiBridge {
                     else words.addAll(idWords);
                     if (words.isEmpty()) continue;
                     boolean block = s.getItem() instanceof legacyconnector.v1_7_10.net.minecraft.item.ItemBlock;
-                    out.computeIfAbsent(key.getNamespace(), k -> new ArrayList<>()).add(new Candidate(m.copyWithCount(1), words, idWords, block));
+                    out.computeIfAbsent(key.getNamespace(), k -> new ArrayList<>()).add(Candidate.of(m.copyWithCount(1), words, idWords, block));
                 } catch (RuntimeException | LinkageError e) {
                     // an item that cannot be converted
                 }
@@ -1420,7 +1493,7 @@ public final class NeiBridge {
             java.util.Set<String> words = new java.util.LinkedHashSet<>(words(key.getPath(), true));
             if (words.isEmpty()) continue;
             boolean block = e.getValue() instanceof net.minecraft.world.item.BlockItem;
-            l.add(new Candidate(new net.minecraft.world.item.ItemStack(e.getValue()), words, words, block));
+            l.add(Candidate.of(new net.minecraft.world.item.ItemStack(e.getValue()), words, words, block));
         }
         candidates = out;
         return out;

@@ -31,19 +31,35 @@ public final class RecipeSyncGuard {
                 e.getPlayerList().getServer().registryAccess()));
     }
 
+    private static final java.util.Set<Recipe<?>> KNOWN_VALID =
+            java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
     private static void clean(RecipeManager manager, RegistryAccess access) {
-        List<Recipe<?>> keep = new ArrayList<>();
+        java.util.Collection<Recipe<?>> all = manager.getRecipes();
+        if (all.isEmpty()) return;
+        List<Recipe<?>> keep = new ArrayList<>(all.size());
         List<String> dropped = new ArrayList<>();
-        for (Recipe<?> recipe : manager.getRecipes()) {
-            RuntimeException failure = failure(recipe, access);
-            if (failure == null) {
-                keep.add(recipe);
-            } else {
-                if (dropped.size() < 20) {
-                    LOG.warn("Recipe {} (serializer {}) cannot be encoded: {}", recipe.getId(), serializerName(recipe), failure.toString());
+        FriendlyByteBuf sharedBuf = new FriendlyByteBuf(Unpooled.buffer(4096));
+        try {
+            for (Recipe<?> recipe : all) {
+                if (KNOWN_VALID.contains(recipe)) {
+                    keep.add(recipe);
+                    continue;
                 }
-                dropped.add(recipe.getId().toString());
+                sharedBuf.clear();
+                RuntimeException failure = failure(recipe, access, sharedBuf);
+                if (failure == null) {
+                    KNOWN_VALID.add(recipe);
+                    keep.add(recipe);
+                } else {
+                    if (dropped.size() < 20) {
+                        LOG.warn("Recipe {} (serializer {}) cannot be encoded: {}", recipe.getId(), serializerName(recipe), failure.toString());
+                    }
+                    dropped.add(recipe.getId().toString());
+                }
             }
+        } finally {
+            sharedBuf.release();
         }
         if (dropped.isEmpty()) return;
         manager.replaceRecipes(keep);
@@ -62,15 +78,19 @@ public final class RecipeSyncGuard {
         }
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     static RuntimeException failure(Recipe<?> recipe, RegistryAccess access) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer(256));
         try {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-            try {
-                ((RecipeSerializer) recipe.getSerializer()).toNetwork(buf, recipe);
-            } finally {
-                buf.release();
-            }
+            return failure(recipe, access, buf);
+        } finally {
+            buf.release();
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static RuntimeException failure(Recipe<?> recipe, RegistryAccess access, FriendlyByteBuf buf) {
+        try {
+            ((RecipeSerializer) recipe.getSerializer()).toNetwork(buf, recipe);
             return null;
         } catch (RuntimeException e) {
             return e;

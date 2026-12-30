@@ -66,24 +66,33 @@ public final class Assets1710 implements GeneratedPack.Contributor {
         boolean client = net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient();
         // as 1.7.10's resource reload: the listeners registered in preInit, the stitch, then the later listeners
         if (client) dev.modding.legacyconnector.v1_7_10.client.LegacySprites.ModResources.mcc$reload(true);
+        dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
         registerAll(blocks, items, client);
+        dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
         if (client) dev.modding.legacyconnector.v1_7_10.client.LegacySprites.ModResources.mcc$reload(false);
-        for (Block b : BlockBridge.modBlocks()) {
-            try {
-                blockModels(b, out);
-            } catch (RuntimeException | LinkageError e) {
-                // One broken legacy block (e.g. from a mod that failed to load) must not cost every other model.
-                LOG.warn("Model generation failed for {}: {}", b, e.toString(), e);
+        int visited = 0;
+        try {
+            for (Block b : BlockBridge.modBlocks()) {
+                if ((++visited & 63) == 0) dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
+                try {
+                    blockModels(b, out);
+                } catch (RuntimeException | LinkageError e) {
+                    // One broken legacy block (e.g. from a mod that failed to load) must not cost every other model.
+                    LOG.warn("Model generation failed for {}: {}", b, e.toString(), e);
+                }
             }
-        }
-        for (Item i : ItemBridge.modItems()) {
-            try {
-                itemModels(i, out);
-            } catch (RuntimeException | LinkageError e) {
-                LOG.warn("Model generation failed for {}: {}", i, e.toString(), e);
+            for (Item i : ItemBridge.modItems()) {
+                if ((++visited & 63) == 0) dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
+                try {
+                    itemModels(i, out);
+                } catch (RuntimeException | LinkageError e) {
+                    LOG.warn("Model generation failed for {}: {}", i, e.toString(), e);
+                }
             }
+            mcc$finish(blocks, items, out);
+        } finally {
+            dev.modding.legacyconnector.v1_7_10.client.LegacySprites.ModResources.mcc$clearBuildMisses();
         }
-        mcc$finish(blocks, items, out);
     }
 
     /**

@@ -124,11 +124,42 @@ public final class LegacySprites {
             }
         }
 
+        private static final ThreadLocal<Set<String>> BUILD_MISSES = new ThreadLocal<>();
+
+        private static final class FastResourceNotFoundException extends java.io.FileNotFoundException {
+            FastResourceNotFoundException(String s) {
+                super(s);
+            }
+
+            @Override
+            public Throwable fillInStackTrace() {
+                return this;
+            }
+        }
+
+        public static void mcc$clearBuildMisses() {
+            BUILD_MISSES.remove();
+        }
+
         @Override
         public IResource getResource(ResourceLocation location) throws IOException {
             String ns = Ids.namespace(location.getResourceDomain());
             String path = Ids.normalizePath(location.getResourcePath());
             String rawPath = location.getResourcePath();
+            boolean mcmetaProbe = rawPath.endsWith(".mcmeta");
+            boolean building = dev.modding.legacyconnector.core.pack.GeneratedPack.building();
+            String missKey = null;
+            Set<String> misses = null;
+            if (building) {
+                misses = BUILD_MISSES.get();
+                if (misses == null) BUILD_MISSES.set(misses = new java.util.HashSet<>());
+                missKey = ns + ":" + rawPath;
+                if (misses.contains(missKey)) {
+                    throw mcmetaProbe
+                            ? new FastResourceNotFoundException(location.getResourceDomain() + ":" + rawPath)
+                            : new java.io.FileNotFoundException(location.getResourceDomain() + ":" + rawPath);
+                }
+            }
             // packs mods added at run time come first (reloadResourcePack, defaultResourcePacks)
             IResource added = LegacyResourcePacks.find(location);
             if (added != null) return added;
@@ -171,8 +202,10 @@ public final class LegacySprites {
             if (custom != null) return LegacyResourcePacks.resource(custom, location);
             // A name a mod derived from getIconName() carries the atlas folder twice here ("items/weedwoodsword" + the loader's own
             // "textures/items/"): 1.7.10 returned the registered name without it. Retry with the folder once.
-            String once = rawPath.replaceFirst("^textures/(items|blocks)/\\1/", "textures/$1/");
-            if (!once.equals(rawPath)) return getResource(new ResourceLocation(location.getResourceDomain(), once));
+            if (rawPath.startsWith("textures/items/items/") || rawPath.startsWith("textures/blocks/blocks/")) {
+                String once = rawPath.replaceFirst("^textures/(items|blocks)/\\1/", "textures/$1/");
+                if (!once.equals(rawPath)) return getResource(new ResourceLocation(location.getResourceDomain(), once));
+            }
             byte[] fallback = modernResource(ns, path);
             if (fallback != null) {
                 byte[] bytes = legacyFontPixels(ns, path, fallback);
@@ -193,13 +226,16 @@ public final class LegacySprites {
                     }
                 };
             }
-            // the first few misses (a mod's model or data file that cannot be read is otherwise a silent gap)
-            if (reportedMissing < 10) {
+            if (misses != null && missKey != null) misses.add(missKey);
+            // the first few real misses (optional .mcmeta probes are routine for static textures, not missing assets)
+            if (!mcmetaProbe && reportedMissing < 10) {
                 reportedMissing++;
                 LOG.warn("Legacy resource {}:{} (assets/{}/{}) not found in {} mod files", location.getResourceDomain(),
                         location.getResourcePath(), ns, path, ModList.get().getModFiles().size());
             }
-            throw new java.io.FileNotFoundException(location.getResourceDomain() + ":" + location.getResourcePath());
+            throw mcmetaProbe
+                    ? new FastResourceNotFoundException(location.getResourceDomain() + ":" + location.getResourcePath())
+                    : new java.io.FileNotFoundException(location.getResourceDomain() + ":" + location.getResourcePath());
         }
 
         private static final java.util.Map<String, List<net.minecraftforge.forgespi.language.IModFileInfo>> FILES_WITH = new java.util.concurrent.ConcurrentHashMap<>();
@@ -254,16 +290,21 @@ public final class LegacySprites {
 
         static byte[] readModern(String ns, String path) {
             try {
-                var id = new net.minecraft.resources.ResourceLocation(ns, path);
                 var mc = net.minecraft.client.Minecraft.getInstance();
-                // The vanilla pack is readable from the start of mod loading; the resource manager only after the first reload.
-                var vanilla = mc.getVanillaPackResources().getResource(net.minecraft.server.packs.PackType.CLIENT_RESOURCES, id);
-                if (vanilla != null) {
-                    try (InputStream in = vanilla.get()) {
-                        return in.readAllBytes();
+                if (mc == null) return null;
+                var id = new net.minecraft.resources.ResourceLocation(ns, path);
+                if ("minecraft".equals(ns) || "realms".equals(ns)) {
+                    // The vanilla pack is readable from the start of mod loading; the resource manager only after the first reload.
+                    var vanilla = mc.getVanillaPackResources().getResource(net.minecraft.server.packs.PackType.CLIENT_RESOURCES, id);
+                    if (vanilla != null) {
+                        try (InputStream in = vanilla.get()) {
+                            return in.readAllBytes();
+                        }
                     }
                 }
-                var found = mc.getResourceManager().getResource(id);
+                var rm = mc.getResourceManager();
+                if (rm == null || !rm.getNamespaces().contains(ns)) return null;
+                var found = rm.getResource(id);
                 if (found.isPresent()) {
                     try (InputStream in = found.get().open()) {
                         return in.readAllBytes();

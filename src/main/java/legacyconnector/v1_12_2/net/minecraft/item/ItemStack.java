@@ -15,8 +15,11 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
      * The modern stack this one is a live view of (a stack in a hand, an inventory slot, ...), or null. Count and damage changes are
      * written through at once, tag changes when the bridges flush the views after a legacy callback ({@link
      * dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122#flushViews}).
+     * When the modern stack does not carry {@link CapabilityHolder} (unit tests without Mixin), a weak reference avoids pinning the
+     * fallback WeakHashMap key.
      */
     private net.minecraft.world.item.ItemStack mcc$backing;
+    private java.lang.ref.WeakReference<net.minecraft.world.item.ItemStack> mcc$backingWeak;
     /** Unused on 1.20.1 where all stack metadata lives in NBT directly. */
     public net.minecraft.nbt.CompoundTag mcc$modernExtra;
     /** The stack came from a mod ore's deepslate variant: legacy code sees the ore's own item, the conversion back keeps the variant. */
@@ -88,13 +91,20 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     }
 
     public boolean isEmpty() {
-        if (mcc$backing != null) stackSize = mcc$backing.getCount();
+        var b = mcc$backing();
+        if (b != null) stackSize = b.getCount();
         return this == EMPTY || item == null || item == legacyconnector.v1_12_2.net.minecraft.init.Items.AIR || stackSize <= 0;
     }
 
     /** Binds this stack as a live view of a modern stack (see {@link #mcc$backing}). */
     public void mcc$bind(net.minecraft.world.item.ItemStack backing) {
-        this.mcc$backing = backing;
+        if ((Object) backing instanceof CapabilityHolder) {
+            this.mcc$backing = backing;
+            this.mcc$backingWeak = null;
+        } else {
+            this.mcc$backing = null;
+            this.mcc$backingWeak = backing == null ? null : new java.lang.ref.WeakReference<>(backing);
+        }
         this.mcc$seenData = backing.getTag() == null ? null : backing.getTag().copy();
         this.mcc$seenStored = dev.modding.legacyconnector.v1_12_2.bridge.StoredEnchantments1122.snapshot(backing);
         this.mcc$seenTag = stackTagCompound == null ? null : stackTagCompound.mcc$modern().copy();
@@ -106,7 +116,8 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     private boolean mcc$storedPending;
 
     public net.minecraft.world.item.ItemStack mcc$backing() {
-        return mcc$backing;
+        if (mcc$backing != null) return mcc$backing;
+        return mcc$backingWeak == null ? null : mcc$backingWeak.get();
     }
 
     public boolean mcc$bookFieldsChanged() {
@@ -118,7 +129,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     private void mcc$refreshTag() { mcc$refreshTag(true); }
 
     private void mcc$refreshTag(boolean markTouched) {
-        var b = mcc$backing;
+        var b = mcc$backing();
         if (b == null) return;
         net.minecraft.nbt.CompoundTag data = b.getTag();
         boolean dataChanged = !java.util.Objects.equals(data, mcc$seenData);
@@ -140,7 +151,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
 
     /** Writes the tag of a view back into its modern stack. */
     public void mcc$commit() {
-        var b = mcc$backing;
+        var b = mcc$backing();
         if (b == null || b.isEmpty()) return;
         net.minecraft.nbt.CompoundTag now = stackTagCompound == null || stackTagCompound.isEmpty() ? null : stackTagCompound.mcc$modern();
         if (java.util.Objects.equals(now, mcc$seenTag == null || mcc$seenTag.isEmpty() ? null : mcc$seenTag)) {
@@ -199,13 +210,15 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
 
 
     private void mcc$writeCount() {
-        if (mcc$backing != null) mcc$backing.setCount(Math.max(0, stackSize));
+        var b = mcc$backing();
+        if (b != null) b.setCount(Math.max(0, stackSize));
     }
 
     /** Minecraft 1.9 to 1.10: replaces the stack's item. */
     public void setItem(Item item) {
         this.item = item;
-        if (mcc$backing != null && item != null) dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.followItem(this, mcc$backing);
+        var b = mcc$backing();
+        if (b != null && item != null) dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.followItem(this, b);
         mcc$changed();
     }
 
@@ -225,14 +238,16 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     }
 
     public void grow(int count) {
-        if (mcc$backing != null) stackSize = mcc$backing.getCount();
+        var b = mcc$backing();
+        if (b != null) stackSize = b.getCount();
         this.stackSize += count;
         mcc$changed();
         mcc$writeCount();
     }
 
     public void shrink(int count) {
-        if (mcc$backing != null) stackSize = mcc$backing.getCount();
+        var b = mcc$backing();
+        if (b != null) stackSize = b.getCount();
         this.stackSize -= count;
         mcc$changed();
         mcc$writeCount();
@@ -274,7 +289,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
             int shown = item.mcc$stackView.damage(stackTagCompound.mcc$modern());
             if (shown >= 0) return shown;
         }
-        var b = mcc$backing;
+        var b = mcc$backing();
         if (b != null && (mcc$worn(b) || mcc$stackDurability())) itemDamage = b.getDamageValue();
         return itemDamage;
     }
@@ -296,7 +311,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
         }
         this.itemDamage = damage;
         mcc$changed();
-        var b = mcc$backing;
+        var b = mcc$backing();
         if (b != null && (mcc$worn(b) || mcc$stackDurability())) b.setDamageValue(Math.max(0, damage));
         else if (b != null && !b.isEmpty() && item != null) dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.followSubtype(this, b, damage);
     }
@@ -336,7 +351,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     public void setTagCompound(NBTTagCompound tag) {
         this.stackTagCompound = tag;
         mcc$changed();
-        if (mcc$backing != null) mcc$commit();
+        if (mcc$backing() != null) mcc$commit();
     }
 
     public void setTagInfo(String key, legacyconnector.v1_12_2.net.minecraft.nbt.NBTBase value) {
@@ -344,7 +359,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
         if (stackTagCompound == null) stackTagCompound = new NBTTagCompound();
         stackTagCompound.setTag(key, value);
         mcc$changed();
-        if (mcc$backing != null) mcc$commit();
+        if (mcc$backing() != null) mcc$commit();
     }
 
     public NBTTagCompound getSubCompound(String key) {
@@ -355,7 +370,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     public void removeSubCompound(String key) {
         mcc$refreshTag();
         if (stackTagCompound != null && stackTagCompound.hasKey(key, 10)) stackTagCompound.removeTag(key);
-        if (mcc$backing != null) mcc$commit();
+        if (mcc$backing() != null) mcc$commit();
     }
 
     public boolean hasDisplayName() {
@@ -365,7 +380,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
 
     public ItemStack setStackDisplayName(String name) {
         getOrCreateSubCompound("display").setString("Name", name);
-        if (mcc$backing != null) mcc$commit();
+        if (mcc$backing() != null) mcc$commit();
         return this;
     }
 
@@ -375,7 +390,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
             display.removeTag("Name");
             if (display.isEmpty()) removeSubCompound("display");
         }
-        if (mcc$backing != null) mcc$commit();
+        if (mcc$backing() != null) mcc$commit();
     }
 
     public int getRepairCost() {
@@ -387,7 +402,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
         mcc$refreshTag();
         if (stackTagCompound == null) stackTagCompound = new NBTTagCompound();
         stackTagCompound.setInteger("RepairCost", cost);
-        if (mcc$backing != null) mcc$commit();
+        if (mcc$backing() != null) mcc$commit();
     }
 
     public EnumRarity getRarity() {
@@ -546,7 +561,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
      */
     public void damageItem(int amount, legacyconnector.v1_12_2.net.minecraft.entity.EntityLivingBase entity) {
         if (mcc$creative(entity) || !isItemStackDamageable()) return;
-        var b = mcc$backing;
+        var b = mcc$backing();
         if (b != null && entity != null && entity.mcc$entity instanceof net.minecraft.world.entity.LivingEntity l
                 && l.level() instanceof net.minecraft.server.level.ServerLevel) {
             net.minecraft.world.entity.EquipmentSlot slot = l.getMainHandItem() == b ? net.minecraft.world.entity.EquipmentSlot.MAINHAND
@@ -598,10 +613,12 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
         return caps == null ? null : caps.getCapability(capability, facing);
     }
 
-    /** A modern stack's capability providers, so every legacy object made for the same modern stack answers with the same instances (Forge: one ItemStack object). */
+    /** A modern stack's capability providers and cached 1.12.2 live view, stored directly on the modern stack so no static map leaks it. */
     public interface CapabilityHolder {
         CapabilityState legacyconnector$getCaps1122();
         void legacyconnector$setCaps1122(CapabilityState state);
+        default Object legacyconnector$getView1122() { return null; }
+        default void legacyconnector$setView1122(Object view) {}
     }
 
     public record CapabilityState(Item item, legacyconnector.v1_12_2.net.minecraftforge.common.capabilities.ICapabilityProvider provider,
@@ -632,14 +649,16 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     private void mcc$follow(net.minecraft.world.item.ItemStack key) {
         ItemStack maker = mcc$capMaker == null ? null : mcc$capMaker.get();
         if (maker == null || maker == this || key == null || key.isEmpty() || maker.item != item) return;
-        if (mcc$backing == key) mcc$commit(); // what this view changed is what the provider reads
-        if (maker.mcc$backing == key) return;
-        if (maker.mcc$backing != null || mcc$backing != null) maker.mcc$rebind(key);
+        var myBacking = mcc$backing();
+        var makerBacking = maker.mcc$backing();
+        if (myBacking == key) mcc$commit(); // what this view changed is what the provider reads
+        if (makerBacking == key) return;
+        if (makerBacking != null || myBacking != null) maker.mcc$rebind(key);
     }
 
     /** Makes this stack, whatever it says, the live view of a modern stack. What it still had to write goes to the stack it was the view of. */
     public void mcc$rebind(net.minecraft.world.item.ItemStack modern) {
-        if (mcc$backing != modern) mcc$commit();
+        if (mcc$backing() != modern) mcc$commit();
         mcc$bind(modern);
         mcc$seenData = this; // nothing the stack holds: it is read again before the next use
 
@@ -648,10 +667,11 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     /** The provider {@code Item.initCapabilities} and {@code AttachCapabilitiesEvent<ItemStack>} attach to the stack, made once per stack as Forge did. */
     @SuppressWarnings("unchecked")
     private legacyconnector.v1_12_2.net.minecraftforge.common.capabilities.ICapabilityProvider mcc$capabilities() {
-        if (mcc$capabilitiesMade && mcc$capabilities != null && mcc$backing != null) mcc$follow(mcc$backing);
+        var currentBacking = mcc$backing();
+        if (mcc$capabilitiesMade && mcc$capabilities != null && currentBacking != null) mcc$follow(currentBacking);
         if (!mcc$capabilitiesMade && !isEmpty()) {
             mcc$capabilitiesMade = true;
-            net.minecraft.world.item.ItemStack key = mcc$backing != null && !mcc$backing.isEmpty() ? mcc$backing : mcc$capKey == null ? null : mcc$capKey.get();
+            net.minecraft.world.item.ItemStack key = currentBacking != null && !currentBacking.isEmpty() ? currentBacking : mcc$capKey == null ? null : mcc$capKey.get();
             var holder = (CapabilityHolder) (Object) key;
             if (holder != null) {
                 var known = holder.legacyconnector$getCaps1122();
@@ -742,7 +762,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
 
     /** Bounded snapshot for read-only diagnostics. Returns null when an exact lightweight copy cannot be made. */
     public ItemStack mcc$diagnosticCopy(int maxTagBytes) {
-        if (isEmpty() || mcc$backing != null || mcc$modernExtra != null || mcc$capNbt != null || mcc$capKey != null || mcc$capabilitiesMade) return null;
+        if (isEmpty() || mcc$backing() != null || mcc$modernExtra != null || mcc$capNbt != null || mcc$capKey != null || mcc$capabilitiesMade) return null;
         NBTTagCompound tag = getTagCompound();
         if (tag != null && tag.mcc$modern().sizeInBytes() > maxTagBytes) return null;
         ItemStack snapshot = new ItemStack(item, stackSize, mcc$rawDamage());
@@ -760,10 +780,11 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
         NBTTagCompound caps = mcc$capsToNbt();
         if (caps != null) copy.mcc$capNbt = (NBTTagCompound) caps.copy();
         copy.mcc$deepslate = mcc$deepslate;
-        copy.mcc$modernExtra = mcc$backing != null && !mcc$backing.isEmpty()
-                ? dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.modernOnly(mcc$backing) : mcc$modernExtra;
-        copy.mcc$bookBaseline = mcc$backing != null && !mcc$backing.isEmpty()
-                && mcc$backing.hasTag() && mcc$backing.getTag().contains("pages")
+        var b = mcc$backing();
+        copy.mcc$modernExtra = b != null && !b.isEmpty()
+                ? dev.modding.legacyconnector.v1_12_2.bridge.Stacks1122.modernOnly(b) : mcc$modernExtra;
+        copy.mcc$bookBaseline = b != null && !b.isEmpty()
+                && b.hasTag() && b.getTag().contains("pages")
                 ? (mcc$seenTag == null ? new net.minecraft.nbt.CompoundTag() : mcc$seenTag.copy())
                 : mcc$bookBaseline == null ? null : mcc$bookBaseline.copy();
         return copy;
@@ -832,9 +853,10 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
     }
 
     public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        if (mcc$backing != null) {
-            stackSize = mcc$backing.getCount();
-            if (mcc$backing.isDamageableItem()) itemDamage = mcc$backing.getDamageValue();
+        var b = mcc$backing();
+        if (b != null) {
+            stackSize = b.getCount();
+            if (b.isDamageableItem()) itemDamage = b.getDamageValue();
             mcc$refreshTag(false);
         }
         var name = item == null ? null : item.getRegistryName();
@@ -908,7 +930,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
 
     public legacyconnector.v1_12_2.net.minecraft.entity.item.EntityItemFrame getItemFrame() {
         if (mcc$itemFrame != null) return mcc$itemFrame;
-        var b = mcc$backing;
+        var b = mcc$backing();
         if (b != null && b.getFrame() != null
                 && dev.modding.legacyconnector.v1_12_2.bridge.EntityBridge1122.wrap(b.getFrame()) instanceof legacyconnector.v1_12_2.net.minecraft.entity.item.EntityItemFrame f) {
             return f;
@@ -918,7 +940,7 @@ public final class ItemStack implements legacyconnector.v1_12_2.net.minecraftfor
 
     public void setItemFrame(legacyconnector.v1_12_2.net.minecraft.entity.item.EntityItemFrame frame) {
         this.mcc$itemFrame = frame;
-        var b = mcc$backing;
+        var b = mcc$backing();
         if (b != null && (frame == null || frame.mcc$entity instanceof net.minecraft.world.entity.decoration.ItemFrame)) b.setEntityRepresentation(frame == null ? null : frame.mcc$entity);
     }
 

@@ -157,6 +157,14 @@ public final class RecipeBridge1122 {
         return (!RECIPES.isEmpty() || !SMELTING.isEmpty()) && state() != generatedState;
     }
 
+    public static synchronized void acknowledgeClientViewerChanges() {
+        generatedState = state();
+    }
+
+    public static synchronized long currentState() {
+        return state();
+    }
+
     /** Whether a data pack or KubeJS removed the modern smelting recipe made from this legacy input key. */
     private static boolean removedByDataPack(Object input) {
         var id = smeltingIds.get(input);

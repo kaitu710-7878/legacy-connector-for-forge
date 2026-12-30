@@ -36,6 +36,7 @@ final class ProblemsClient {
     private static final int STATES_PER_BLOCK = 64;
     private static boolean renderersCounted;
     private static boolean titleSummaryDone;
+    private static boolean itemNamesChecked;
 
     private ProblemsClient() {}
 
@@ -274,6 +275,7 @@ final class ProblemsClient {
     private static void scanItems(Map<ResourceLocation, BakedModel> models, BakedModel missing) {
         Map<String, long[]> perMod = new java.util.HashMap<>();
         int checkedNames = 0, skippedNames = 0, failedNames = 0;
+        boolean checkNames = !itemNamesChecked;
         dev.modding.legacyconnector.v1_7_10.adapter.ItemCallbacks.QUIET_NAMES.set(Boolean.TRUE);
         try {
         for (var entry : BuiltInRegistries.ITEM.entrySet()) {
@@ -285,6 +287,7 @@ final class ProblemsClient {
             BakedModel m = models.get(new ModelResourceLocation(id, "inventory"));
             if (m == null || m == missing) LegacyProblems.record(Kind.NO_ITEM_MODEL, id, "no item model, or the missing model");
             else c[1]++;
+            if (!checkNames) continue;
             try {
                 ItemStack sample = nameScanStack(item);
                 if (sample == null) {
@@ -301,6 +304,10 @@ final class ProblemsClient {
         }
         } finally {
             dev.modding.legacyconnector.v1_7_10.adapter.ItemCallbacks.QUIET_NAMES.remove();
+            if (checkNames) {
+                itemNamesChecked = true;
+                dev.modding.legacyconnector.v1_12_2.bridge.ItemBridge1122.clearNameSamples();
+            }
         }
         if (skippedNames > 0 || failedNames > 0) LOG.info("Item name diagnostics checked {} items, skipped {} without a safe sample, and failed on {}",
                 checkedNames, skippedNames, failedNames);

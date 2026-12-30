@@ -100,12 +100,18 @@ public final class TranslationPool implements AutoCloseable {
         return run(jar, out, peers, deps);
     }
 
+    private static final long HEARTBEAT_INTERVAL_NS = 40_000_000L;
+    private static volatile long nextHeartbeatNs;
+
     /**
-     * Lets the early loading window handle its events and repaint. It must run on the main thread (GLFW), which is where jars are
-     * located; anywhere else, or without a window, it does nothing.
+     * Lets the early loading window handle its events and repaint. Throttled to ~25 Hz so loops can call it freely.
+     * It must run on the main thread (GLFW), which is where jars are located; anywhere else, or without a window, it does nothing.
      */
-    static void heartbeat() {
+    public static void heartbeat() {
+        long now = System.nanoTime();
+        if (now < nextHeartbeatNs) return;
         if (!"main".equals(Thread.currentThread().getName())) return;
+        nextHeartbeatNs = now + HEARTBEAT_INTERVAL_NS;
         try {
             net.minecraftforge.fml.loading.ImmediateWindowHandler.renderTick();
         } catch (Throwable ignored) {

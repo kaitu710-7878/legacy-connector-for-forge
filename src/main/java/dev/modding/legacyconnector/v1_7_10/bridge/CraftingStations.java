@@ -115,8 +115,20 @@ public final class CraftingStations {
         LOG.info("{} legacy crafting station(s) are catalysts of the crafting recipes ({} block items looked at): {}", out.size(), listed, out);
         if (!unconfirmed.isEmpty()) LOG.info("Crafting station candidates whose tile entity could not be asked: {}", unconfirmed);
         // an empty item list is not an answer: ask again once it is filled
-        if (listed > 0) stations = out;
-        return out;
+        if (listed > 0) {
+            stations = List.copyOf(out);
+            releaseScanCaches();
+        }
+        return stations != null ? stations : out;
+    }
+
+    private static void releaseScanCaches() {
+        FILE_BYTES.clear();
+        PACKAGES.clear();
+        CRAFTS.clear();
+        LOOKUPS.clear();
+        CONTAINERS.clear();
+        SCANNED_MOD_FILES = null;
     }
 
     private static boolean workbenchName(String className) {
@@ -152,10 +164,13 @@ public final class CraftingStations {
 
     /** The blocks whose tile entity is crafted at through a container that does the lookup itself. */
     private static void addContainerStations(List<ItemStack> items, List<net.minecraft.world.item.ItemStack> out) {
+        Map<Class<?>, Boolean> blockMayHaveTile = new HashMap<>();
         for (ItemStack s : items) {
             try {
                 if (s == null || !(s.getItem() instanceof ItemBlock ib) || ib.mcc$block() == null) continue;
                 Block block = ib.mcc$block();
+                if (!blockMayHaveTile.computeIfAbsent(block.getClass(), cls -> !createdClasses(cls).isEmpty()
+                        || legacyconnector.v1_7_10.net.minecraft.block.ITileEntityProvider.class.isAssignableFrom(cls))) continue;
                 int meta = ib.getMetadata(s.getItemDamage());
                 if (!block.hasTileEntity(meta)) continue;
                 TileEntity te = block.createTileEntity(null, meta);
@@ -169,16 +184,31 @@ public final class CraftingStations {
         }
     }
 
-    /** Class names by package, over all mod files. */
+    private static List<net.minecraftforge.forgespi.language.IModFileInfo> SCANNED_MOD_FILES;
+
+    private static List<net.minecraftforge.forgespi.language.IModFileInfo> legacyModFiles() {
+        if (SCANNED_MOD_FILES != null) return SCANNED_MOD_FILES;
+        List<net.minecraftforge.forgespi.language.IModFileInfo> translated = new ArrayList<>();
+        List<net.minecraftforge.forgespi.language.IModFileInfo> all = net.minecraftforge.fml.ModList.get().getModFiles();
+        for (var info : all) {
+            if (dev.modding.legacyconnector.core.pack.ModernizedTextures.isTranslated(info.getFile().getFilePath())) {
+                translated.add(info);
+            }
+        }
+        SCANNED_MOD_FILES = translated.isEmpty() ? all : List.copyOf(translated);
+        return SCANNED_MOD_FILES;
+    }
+
+    /** Class names by package, over translated legacy mod files. */
     private static final Map<String, List<String>> PACKAGES = new HashMap<>();
 
     private static List<String> classesIn(String pkg) {
         return PACKAGES.computeIfAbsent(pkg, p -> {
             List<String> out = new ArrayList<>();
             try {
-                for (var info : net.minecraftforge.fml.ModList.get().getModFiles()) {
+                for (var info : legacyModFiles()) {
                     java.nio.file.Path dir = info.getFile().findResource(p.replace('.', '/'));
-                    if (!java.nio.file.Files.isDirectory(dir)) continue;
+                    if (dir == null || !java.nio.file.Files.isDirectory(dir)) continue;
                     try (var files = java.nio.file.Files.list(dir)) {
                         files.map(f -> f.getFileName().toString()).filter(n -> n.endsWith(".class"))
                                 .forEach(n -> out.add(p + "." + n.substring(0, n.length() - 6)));
@@ -366,19 +396,22 @@ public final class CraftingStations {
     /** Class bytes read from mod files, by resource path: the scan inflates 28,827 class files per JEI run otherwise (each a full zip walk + inflate), and the whole stall shows in one frame. */
     private static final Map<String, byte[]> FILE_BYTES = new HashMap<>();
 
+    private static final byte[] NO_MOD_FILE_BYTES = new byte[0];
+
     private static byte[] modFileBytes(String path) {
         byte[] cached = FILE_BYTES.get(path);
-        if (cached != null) return cached;
+        if (cached != null) return cached == NO_MOD_FILE_BYTES ? null : cached;
         try {
-            for (var info : net.minecraftforge.fml.ModList.get().getModFiles()) {
+            for (var info : legacyModFiles()) {
                 java.nio.file.Path p = info.getFile().findResource(path);
-                if (java.nio.file.Files.isRegularFile(p)) {
+                if (p != null && java.nio.file.Files.isRegularFile(p)) {
                     fromModFiles++;
                     byte[] bytes = java.nio.file.Files.readAllBytes(p);
                     FILE_BYTES.put(path, bytes);
                     return bytes;
                 }
             }
+            FILE_BYTES.put(path, NO_MOD_FILE_BYTES);
         } catch (Exception | LinkageError e) {
             // outside a running game (unit tests): the class loaders
         }

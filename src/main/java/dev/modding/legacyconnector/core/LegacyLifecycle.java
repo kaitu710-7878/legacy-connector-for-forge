@@ -437,12 +437,13 @@ public final class LegacyLifecycle {
         if (!name.equals("construction") && LegacyMods.hasFamily("1.7.10"))
             legacyconnector.v1_7_10.cpw.mods.fml.common.Loader.mcc$orderPhase(snapshot);
         for (LegacyModRecord mod : snapshot) {
+            dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
             progressStep(name, mod);
             if (FAILED.containsKey(mod)) continue;
             long modStart = System.nanoTime();
             Thread thread = Thread.currentThread();
             ClassLoader previous = thread.getContextClassLoader();
-            dev.modding.legacyconnector.core.SafeLog.repairAfter("the code before " + mod.legacyId + "'s " + name);
+            dev.modding.legacyconnector.core.SafeLog.repairAfter("the code before ", mod.legacyId);
             try {
                 if (mod.mainClass != null) thread.setContextClassLoader(mod.mainClass.getClassLoader());
                 phase.run(mod);
@@ -476,8 +477,9 @@ public final class LegacyLifecycle {
                 if (!LATE_PHASES.contains(name)) dev.modding.legacyconnector.core.event.ReflectiveEventBus.unregisterOwnerToken(mod.platformData);
                 dev.modding.legacyconnector.api.internal.AddonHost.modFailed(mod, name);
             } finally {
-                dev.modding.legacyconnector.core.SafeLog.repairAfter(mod.legacyId + " (" + name + ")");
+                dev.modding.legacyconnector.core.SafeLog.repairAfter(name, mod.legacyId);
                 thread.setContextClassLoader(previous);
+                dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
                 long ms = (System.nanoTime() - modStart) / 1_000_000;
                 if (ms >= 50) perMod.append(' ').append(mod.legacyId).append('=').append(ms);
             }
