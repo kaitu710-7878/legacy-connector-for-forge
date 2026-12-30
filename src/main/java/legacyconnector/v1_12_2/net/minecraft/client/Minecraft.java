@@ -581,8 +581,10 @@ public class Minecraft implements legacyconnector.v1_12_2.net.minecraft.util.ITh
         for (int i = packs.size() - 1; i >= 0; i--) {
             var pack = packs.get(i);
             try {
-                if (legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.exists(pack, location))
-                    return legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.open(pack, location);
+                if (legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.exists(pack, location)) {
+                    java.io.InputStream in = legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.open(pack, location);
+                    if (in != null) return in;
+                }
             } catch (java.io.IOException | RuntimeException | LinkageError ignored) {
                 // Continue to the next registered pack.
             }
@@ -643,8 +645,10 @@ public class Minecraft implements legacyconnector.v1_12_2.net.minecraft.util.ITh
                     }
                     if (first) l.onResourceManagerReload(resourceManager);
                 }
-                if (legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.exists(pack, location))
-                    return legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.open(pack, location);
+                if (legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.exists(pack, location)) {
+                    java.io.InputStream in = legacyconnector.v1_12_2.net.minecraft.client.resources.RuntimePackGuard.open(pack, location);
+                    if (in != null) return in;
+                }
             } catch (java.io.IOException | RuntimeException | LinkageError e) {
                 // a broken pack serves nothing
             }

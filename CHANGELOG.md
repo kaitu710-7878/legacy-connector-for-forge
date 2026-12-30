@@ -12,6 +12,9 @@
 - Fixed items disappearing from legacy 1.12.2 entity/custom inventories (such as **LittleMaidReengaged**'s maid inventory) after saving and reloading the world:
   - `Registries1122.ITEMS.find` previously returned `null` for non-bridged modern 1.20.1 mod items (and 1.7.10 items), causing `new ItemStack(NBTTagCompound)` to deserialize them as empty on reload; it now resolves them via `Vanilla1122.standIn(modern)`.
   - `ItemStack#writeToNBT` now synchronizes live-backed stacks (`mcc$backing`) before serializing and falls back to `BuiltInRegistries.ITEM.getKey(mcc$vanillaModern)` when `getRegistryName()` is unset.
+- Fixed missing (purple/black) textures on external 1.12.2 multi-model packs (such as `LittleMaidAppendPack` via **LMLibrary**'s `LMTextureResourcePack`):
+  - `LegacyRuntimePacks1122#getResource` previously returned a non-null `IoSupplier` whenever `resourceExists()` returned `true` even if `getInputStream()` returned `null` (which happens when `LMTextureResourcePack` matches mixed-case paths case-insensitively and then queries `LMClassLoader` with the original mixed-case path against a translated `GAMELIBRARY` jar whose asset paths were lowercased), causing `FileNotFoundException` and blocking fallback.
+  - Updated `LegacyRuntimePacks1122` and `Minecraft.mcc$runtimeExtraPackStream` to verify stream availability, fall back to the lowercased `assets/<namespace>/<path>` on the game classloader when a runtime pack claims existence but returns `null`, and return `null` instead of throwing when unavailable.
 
 ### 日本語
 - **ScalableCatsForce**（Scala 2.13 / 3）とレガシー MOD（**LittleMaidReengaged** 等の 1.7.10 / 1.12.2 MOD）をスキップせず同時使用できるように修正：
@@ -23,6 +26,9 @@
 - **LittleMaidReengaged** のメイド内部インベントリ等にアイテムを持たせてセーブ＆再入場するとアイテムが消滅する不具合を修正：
   - `Registries1122.ITEMS.find` が一般の現代 1.20.1 MOD アイテム（および 1.7.10 アイテム）に対して `null` を返していたため、再読み込み時の `new ItemStack(NBTTagCompound)` で空になり消滅していました。`BuiltInRegistries.ITEM` から `Vanilla1122.standIn(modern)` で復元するように修正しました。
   - `ItemStack#writeToNBT` でライブビュー（`mcc$backing`）の最新個数・ダメージ・NBT を書き出し前に同期し、レジストリ名未設定時にも現代アイテムキーへフォールバックするようにしました。
+- **LMLibrary**（`LMTextureResourcePack`）経由で読み込まれる外部 1.12.2 マルチモデルパック（`LittleMaidAppendPack` の `CV_*`・`Elsa5` 等）のテクスチャが紫黒（Missing Texture）になる不具合を修正：
+  - `LMTextureResourcePack` が大文字小文字を無視して `resourceExists() == true` を返した後、元の混在パスで `LMClassLoader.getResourceAsStream` を呼ぶと、小文字化済みの変換後 `GAMELIBRARY` JAR に対して `null` が返っていました。それに対し `LegacyRuntimePacks1122#getResource` が `exists` のみで非 null の `IoSupplier` を返して `FileNotFoundException` になっていました。
+  - `LegacyRuntimePacks1122` および `Minecraft.mcc$runtimeExtraPackStream` を修正し、ランタイムパックが `exists == true` でもストリーム `null` を返した場合は小文字化済みの `assets/<namespace>/<path>` をゲームクラスローダからフォールバック読み込みし、それでも見つからない場合は `null` を返して下位リソースパックへフォールバックするようにしました。
 
 ## 1.0.0-rc24
 

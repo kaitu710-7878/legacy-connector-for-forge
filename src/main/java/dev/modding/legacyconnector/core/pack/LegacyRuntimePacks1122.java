@@ -37,19 +37,46 @@ public final class LegacyRuntimePacks1122 extends AbstractPackResources {
     @Override public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {
         if (type != PackType.CLIENT_RESOURCES) return null;
         var legacy = new legacyconnector.v1_12_2.net.minecraft.util.ResourceLocation(location.getNamespace(), location.getPath());
+        var mc = legacyconnector.v1_12_2.net.minecraft.client.Minecraft.getMinecraft();
+        InputStream opened = null;
         try {
-            if (!legacyconnector.v1_12_2.net.minecraft.client.Minecraft.getMinecraft().mcc$runtimeExtraPackExists(legacy)) return null;
-        } catch (RuntimeException | LinkageError e) { return null; }
-        return () -> {
-            InputStream in = legacyconnector.v1_12_2.net.minecraft.client.Minecraft.getMinecraft().mcc$runtimeExtraPackStream(legacy);
-            if (in == null) throw new java.io.FileNotFoundException(location.toString());
-            return in;
-        };
+            opened = mc.mcc$runtimeExtraPackStream(legacy);
+            if (opened == null && mc.mcc$runtimeExtraPackExists(legacy)) {
+                // Some 1.12 runtime packs (e.g. LMLibrary's LMTextureResourcePack) match paths case-insensitively in
+                // resourceExists() and then ask their ClassLoader for the original mixed-case path, which returns null
+                // because Legacy Connector lowercased asset paths inside translated GAMELIBRARY model pack jars.
+                opened = openTranslatedAssetFromClassLoader(location);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+        if (opened == null) return null;
+        try (InputStream in = opened) {
+            byte[] bytes = in.readAllBytes();
+            return () -> new ByteArrayInputStream(bytes);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static InputStream openTranslatedAssetFromClassLoader(ResourceLocation location) {
+        String assetPath = "assets/" + location.getNamespace() + "/" + location.getPath();
+        ClassLoader primary = LegacyRuntimePacks1122.class.getClassLoader();
+        if (primary != null) {
+            InputStream in = primary.getResourceAsStream(assetPath);
+            if (in != null) return in;
+        }
+        ClassLoader tccl = Thread.currentThread().getContextClassLoader();
+        if (tccl != null && tccl != primary) {
+            return tccl.getResourceAsStream(assetPath);
+        }
+        return null;
     }
 
     @Override public Set<String> getNamespaces(PackType type) {
         Set<String> result = new HashSet<>();
         if (type == PackType.CLIENT_RESOURCES) {
+            result.add("minecraft");
             // Another mod (e.g. respackopts) can scan and open packs inside Minecraft.<init> before the client render target exists.
             // No 1.12.2 mod has registered runtime extra packs yet at that point; avoid initializing the 1.12.2 Minecraft shim early.
             net.minecraft.client.Minecraft modernMc = net.minecraft.client.Minecraft.getInstance();
