@@ -429,7 +429,13 @@ public final class RenderContext {
     public static void beginGui(GuiGraphics gui) {
         boolean locked = lockRender();
         State s = st();
-        if (s.frames.isEmpty()) legacyconnector.v1_7_10.net.minecraft.client.renderer.Tessellator.mcc$get$instance().mcc$reset();
+        if (s.frames.isEmpty()) {
+            legacyconnector.v1_7_10.net.minecraft.client.renderer.Tessellator.mcc$get$instance().mcc$reset();
+            // Flush any pending vanilla/ImmediatelyFast HUD batch under clean caller GL state before
+            // legacy HUD callbacks mutate GL state (otherwise a legacy draw force-flushes the HUD batch
+            // mid-callback under dirty depth/blend/stencil/color state).
+            if (gui != null && com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) gui.flush();
+        }
         // Isolate both the model-view pose and any surrounding legacy projection from this callback.
         beginMatrixScope(s, gui.pose());
         if (s.frames.isEmpty()) s.activeUnit = 0; // 1.7.10's renderer selected the default texture unit again every frame: a mod that left the lightmap unit active must not drop later binds (DragonAPI binds its GUI art by raw id)
@@ -527,10 +533,11 @@ public final class RenderContext {
                     try {
                         s.frames.push(f);
                         try {
-                            // A failing callback may leave geometry queued while its stencil is active.
-                            // Draw it on this target before restoring the caller's stencil state.
+                            // Flush any geometry queued during this GUI callback (both GuiGraphics's BufferSource and
+                            // ImmediatelyFast's HUD batch) before restoring the caller's matrix/GL/stencil state.
                             try {
-                                if (s.gl.saved(LegacyGlState.STENCIL) && gui(s) != null) flushBatch(s);
+                                GuiGraphics g = gui(s);
+                                if (g != null && com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread()) g.flush();
                             } finally {
                                 resetMatrixModes(s);
                             }

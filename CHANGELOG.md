@@ -1,5 +1,23 @@
 # Changelog / 変更履歴
 
+## 1.0.0-rc27
+
+### English
+- Fixed a Mojang-red screen flash and 80+ OpenGL `HIGH` errors during world loading introduced in `1.0.0-rc26`:
+  - `WindowPulse` previously called `ImmediateWindowHandler.renderTick()` whenever `Minecraft.getInstance().getOverlay() == null`, which also matched world loading (`LevelLoadingScreen`) when `GeneratedPack` built `PackType.SERVER_DATA` packs on the render thread after Forge's early display had already handed off to Minecraft.
+  - Restricted `WindowPulse` so `ImmediateWindowHandler.renderTick()` only runs while `LegacyLifecycle.isRegistrationOpen()` is `true` (startup registration before early-display handoff), limited `GeneratedPack`'s pulse calls to `PackType.CLIENT_RESOURCES`, and added `BufferUploader.reset()` after `EarlyPackProgress.repaint(...)` restores OpenGL bindings.
+- Improved HUD rendering stability with **ImmediatelyFast** (`hud_batching`) and modern HUD overlays (such as **Chloride**'s FPS/memory overlay):
+  - `RenderContext.beginGui` now flushes `GuiGraphics` (triggering ImmediatelyFast's HUD batch flush under clean vanilla GL state) before entering an outermost legacy HUD callback, preventing legacy GL state changes from force-flushing modern HUD batches mid-callback.
+  - `RenderContext.end` now flushes `GuiGraphics` before restoring matrices and GL state on outermost GUI frames so legacy HUD draws never leak into subsequent modern overlays.
+
+### 日本語
+- `1.0.0-rc26` で発生していた、ワールドログイン読み込み中に画面が一瞬真っ赤に染まる不具合および 80 件以上の OpenGL `HIGH` エラーを修正：
+  - `WindowPulse` が `Minecraft.getInstance().getOverlay() == null` のときに `ImmediateWindowHandler.renderTick()` を呼んでいたため、Forge の早期表示ウィンドウが Minecraft へ引き渡された後のワールド読み込み中（`LevelLoadingScreen` 上で `GeneratedPack` が `PackType.SERVER_DATA` を構築する際）にも早期表示の描画が実行され、Mojang レッドの画面クリアと OpenGL 状態破損を引き起こしていました。
+  - `WindowPulse` で `ImmediateWindowHandler.renderTick()` を呼ぶ条件を `LegacyLifecycle.isRegistrationOpen()` が `true` の間（起動時の初期登録フェーズのみ）に限定し、`GeneratedPack` のパルス呼び出しを `PackType.CLIENT_RESOURCES` のみに制限するとともに、`EarlyPackProgress.repaint(...)` の GL 状態復元後に `BufferUploader.reset()` を呼ぶようにしました。
+- **ImmediatelyFast**（`hud_batching`）および **Chloride** の FPS／メモリ表示等の現代 HUD オーバーレイ併用時のレンダリング安定性を改善：
+  - `RenderContext.beginGui` の最外層突入時に `GuiGraphics.flush()` を実行するようにし、レガシー HUD ハンドラが GL 状態を変更する前にバニラ／現代 MOD 側の保留 HUD バッチを正常な GL 状態でフラッシュするようにしました。
+  - `RenderContext.end` の最外層 GUI フレーム終了時にも行列・GL 状態復元前に `GuiGraphics.flush()` を実行し、レガシー HUD の描画が後続の現代オーバーレイへ漏れ出さないようにしました。
+
 ## 1.0.0-rc26
 
 ### English

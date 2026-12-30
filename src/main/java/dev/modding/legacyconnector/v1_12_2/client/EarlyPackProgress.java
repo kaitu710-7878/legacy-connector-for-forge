@@ -159,6 +159,7 @@ public final class EarlyPackProgress {
                 if (blend) GL11C.glEnable(GL11C.GL_BLEND); else GL11C.glDisable(GL11C.GL_BLEND);
                 GL11C.glViewport(viewport.get(0), viewport.get(1), viewport.get(2), viewport.get(3));
                 GL11C.glClearColor(clear.get(0), clear.get(1), clear.get(2), clear.get(3));
+                com.mojang.blaze3d.vertex.BufferUploader.reset();
             }
         }
     }

@@ -62,14 +62,14 @@ public final class GeneratedPack implements PackResources {
         long started = System.nanoTime();
         try {
             for (Contributor c : all) {
-                dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
+                if (clientPack) dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
                 long t = System.nanoTime();
                 try {
                     c.contribute(type, files);
                 } catch (RuntimeException | LinkageError e) {
                     LoggerFactory.getLogger("LegacyConnector/Pack").error("Generated pack contributor {} failed", c, e);
                 }
-                dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
+                if (clientPack) dev.modding.legacyconnector.core.perf.WindowPulse.pulse();
                 long ms = (System.nanoTime() - t) / 1_000_000;
                 if (ms >= 100) slow.append(' ').append(contributorName(c)).append('=').append(ms);
             }
